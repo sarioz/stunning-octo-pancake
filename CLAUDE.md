@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Pre-implementation. No application code, build tooling, dependencies, or tests exist yet, and no language/framework/stack has been chosen — treat that choice as open until the user decides; do not assume a stack.
 
 What exists:
-- `solid_app_high_level_spec.txt` — the source-of-truth product spec.
+- `high_level_spec.txt` — the source-of-truth product spec.
 - `mockups/` — plain static HTML/CSS UI mockups (no backend) fulfilling the spec's request for "UI snapshots before building" (spec line 21). Open `mockups/index.html` first: it is the flow map linking every screen and shows the solid state machine. Shared styling is in `mockups/styles.css`; every screen has a dashed "transition note" describing what happens next. These are throwaway visualizations, not a foundation to build the real app on.
 
 ## What the app is
