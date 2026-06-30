@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid · My solids</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Solid<span>.</span></div>
+  <nav>
+    <a href="index.html">Flow map</a>
+    <a href="feed.html">Feed</a>
+    <a href="my-solids.html">My solids</a>
+    <a class="btn sm" href="new.html">+ Ask for a solid</a>
+    <a href="profile.html" class="avatar" title="You">JR</a>
+  </nav>
+</div>
+
+<div class="wrap">
+  <h1>My solids</h1>
+  <p class="sub">Everything you've asked for and everything you're helping with — and the buttons to move each one along.</p>
+
+  <h2>Asks I posted</h2>
+
+  <!-- open ask with bids -->
+  <div class="card">
+    <div class="row spread">
+      <h3>Walk my dog this Thursday evening 🐕</h3>
+      <span class="pill open">open</span>
+    </div>
+    <div class="meta"><span class="pill tag">~2h</span><span class="pill remote">📍 in person</span><span>· <b>3 bids</b> waiting</span></div>
+    <div class="row" style="margin-top:14px; gap:10px;">
+      <a class="btn sm" href="manage-bids.html">Review 3 bids →</a>
+      <a class="btn sm danger" href="confirm-withdraw.html">Withdraw</a>
+    </div>
+    <p class="transition-note"><b>From here:</b> "Review bids" → <a href="manage-bids.html">pick a bidder</a> (moves to <span class="pill progress">in progress</span>). "Withdraw" → <a href="confirm-withdraw.html">confirm</a> → <span class="pill withdrawn">withdrawn</span> (allowed while open).</p>
+  </div>
+
+  <!-- in progress ask -->
+  <div class="card">
+    <div class="row spread">
+      <h3>Help me prep for my calculus final 📐</h3>
+      <span class="pill progress">in progress</span>
+    </div>
+    <div class="meta"><span class="pill tag">~3h</span><span class="pill remote">🌐 remote</span><span>· with <b>Alex T.</b></span></div>
+    <div class="row" style="margin-top:14px; gap:10px;">
+      <a class="btn sm" href="messages.html">💬 Message Alex</a>
+      <a class="btn sm green" href="resolve.html">Mark resolved →</a>
+      <a class="btn sm grey" href="confirm-reopen.html">Send back to open</a>
+      <a class="btn sm danger" href="confirm-withdraw.html">Withdraw</a>
+    </div>
+    <p class="transition-note"><b>From here:</b> "Mark resolved" → <a href="resolve.html">log actual hours</a> → <span class="pill resolved">resolved</span> (terminal). "Send back to open" → <a href="confirm-reopen.html">confirm</a> → <span class="pill open">open</span> if things fell through. "Withdraw" → <a href="confirm-withdraw.html">confirm</a> → <span class="pill withdrawn">withdrawn</span>.</p>
+  </div>
+
+  <!-- resolved ask -->
+  <div class="card" style="opacity:.85;">
+    <div class="row spread">
+      <h3>Spare hands moving a couch 🛋️</h3>
+      <span class="pill resolved">resolved</span>
+    </div>
+    <div class="meta"><span class="pill tag">est ~1h</span><span>· <b>actual 1.5h</b></span><span>· completed by Sam K.</span></div>
+    <p class="transition-note"><b>Terminal:</b> no actions. Counts toward both users' <a href="profile.html">histories</a>.</p>
+  </div>
+
+  <div class="divider"></div>
+  <h2>Solids I'm helping with</h2>
+
+  <!-- bid placed (open, awaiting selection) -->
+  <div class="card">
+    <div class="row spread">
+      <h3>Airport ride early Friday ✈️</h3>
+      <span class="pill open">open</span>
+    </div>
+    <div class="meta"><span class="pill tag">~1.5h</span><span class="pill remote">📍 in person</span><span>· you placed a bid · <b>awaiting their pick</b></span></div>
+    <div class="row" style="margin-top:14px; gap:10px;">
+      <a class="btn sm ghost" href="solid.html">View solid</a>
+      <a class="btn sm danger" href="confirm-withdraw-bid.html">Withdraw bid</a>
+    </div>
+  </div>
+
+  <!-- chosen, in progress as helper -->
+  <div class="card">
+    <div class="row spread">
+      <h3>Proofread a grad-school essay 📝</h3>
+      <span class="pill progress">in progress</span>
+    </div>
+    <div class="meta"><span class="pill tag">~2h</span><span class="pill remote">🌐 remote</span><span>· you were chosen by Priya R. 🎉</span></div>
+    <div class="row" style="margin-top:14px; gap:10px;">
+      <a class="btn sm" href="messages.html">💬 Message Priya</a>
+    </div>
+    <p class="transition-note"><b>Note:</b> only the <b>asker</b> can mark a solid resolved — as the helper you coordinate via <a href="messages.html">Messages</a>.</p>
+  </div>
+
+  <p class="transition-note"><b>Page transitions:</b> Review bids → <a href="manage-bids.html">manage-bids</a> · Message → <a href="messages.html">messages</a> · Mark resolved → <a href="resolve.html">resolve</a> · View solid → <a href="solid.html">solid detail</a>.</p>
+</div>
+</body>
+</html>

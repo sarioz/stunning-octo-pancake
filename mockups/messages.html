@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid · Messages</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Solid<span>.</span></div>
+  <nav>
+    <a href="index.html">Flow map</a>
+    <a href="my-solids.html">← My solids</a>
+    <a href="profile.html" class="avatar" title="You">JR</a>
+  </nav>
+</div>
+
+<div class="wrap narrow">
+  <div class="card" style="margin-bottom:14px;">
+    <div class="row spread">
+      <div class="row" style="gap:10px;">
+        <span class="avatar">AT</span>
+        <span>
+          <div style="font-weight:700;">Alex T.</div>
+          <div class="muted small">Help me prep for my calculus final 📐 · <span class="pill progress">in progress</span></div>
+        </span>
+      </div>
+      <a class="btn sm green" href="resolve.html">Mark resolved</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="thread">
+      <div class="msg them"><div class="who">Alex</div>Hi Jordan! Happy to help you prep. Which topics are giving you the most trouble?</div>
+      <div class="msg me"><div class="who">You</div>Thanks so much! 🙏 Mostly integrals and series convergence.</div>
+      <div class="msg them"><div class="who">Alex</div>Got it. Want to do a 90-min session Tuesday, then a shorter one the night before?</div>
+      <div class="msg me"><div class="who">You</div>Perfect — Tuesday works great. See you then!</div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="row" style="gap:10px;">
+      <input type="text" placeholder="Write a message…" style="flex:1;">
+      <button class="btn">Send</button>
+    </div>
+  </div>
+
+  <p class="transition-note"><b>Context:</b> messaging unlocks once a bid is chosen (<span class="pill progress">in progress</span>) and stays available through resolution. <b>Transition:</b> "Mark resolved" (asker only) → <a href="resolve.html">Resolve · log hours</a>.</p>
+</div>
+</body>
+</html>

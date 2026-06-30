@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid · Open solids near you</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Solid<span>.</span></div>
+  <nav>
+    <a href="index.html">Flow map</a>
+    <a href="feed.html">Feed</a>
+    <a href="my-solids.html">My solids</a>
+    <a class="btn sm" href="new.html">+ Ask for a solid</a>
+    <a href="profile.html" class="avatar" title="You">JR</a>
+  </nav>
+</div>
+
+<div class="wrap">
+  <!-- ASK-FIRST HERO: the first and biggest thing on the page after signup -->
+  <div class="card" style="background:linear-gradient(135deg,var(--accent-soft),#fff); border-color:#f3d3c1; padding:24px 24px 22px;">
+    <span class="pill tag">Asking is the whole point 💙</span>
+    <h1 style="margin:12px 0 4px; font-size:30px;">What do you need a hand with, Jordan?</h1>
+    <p class="sub" style="margin-bottom:16px;">Everyone here needs help sometimes — that's why we're here. Don't sit on it.</p>
+
+    <div>
+      <a class="btn big" href="new.html">Ask for a solid →</a>
+    </div>
+
+    <div class="row" style="gap:8px; margin-top:14px; flex-wrap:wrap;">
+      <span class="muted small" style="align-self:center;">For example:</span>
+      <a class="pill tag" href="new.html" style="text-decoration:none;">🐕 a dog walk</a>
+      <a class="pill tag" href="new.html" style="text-decoration:none;">📐 exam help</a>
+      <a class="pill tag" href="new.html" style="text-decoration:none;">🚗 a ride</a>
+      <a class="pill tag" href="new.html" style="text-decoration:none;">🛋️ moving help</a>
+    </div>
+  </div>
+
+  <!-- Browsing is secondary — clearly below the ask -->
+  <div class="row spread" style="margin-top:30px;">
+    <div>
+      <h2 style="margin:0;">…or lend someone else a hand</h2>
+      <p class="muted small" style="margin:4px 0 0;">Open solids near you. No strings, no money.</p>
+    </div>
+  </div>
+
+  <!-- Search / filters -->
+  <div class="card" style="margin-top:14px;">
+    <div class="row" style="flex-wrap:wrap; gap:14px;">
+      <div style="flex:2; min-width:200px;">
+        <label style="margin-top:0;">Search</label>
+        <input type="text" placeholder="dog walk, calculus, ride to airport…">
+      </div>
+      <div style="flex:1; min-width:150px;">
+        <label style="margin-top:0;">Within distance</label>
+        <select>
+          <option>Anywhere (incl. remote)</option>
+          <option>Remote only</option>
+          <option>5 miles</option>
+          <option selected>10 miles</option>
+          <option>25 miles</option>
+          <option>50 miles</option>
+        </select>
+      </div>
+      <div style="flex:1; min-width:150px;">
+        <label style="margin-top:0;">Size (max hours)</label>
+        <select>
+          <option>Any</option>
+          <option>≤ 1 hour</option>
+          <option selected>≤ 3 hours</option>
+          <option>≤ 6 hours</option>
+          <option>≤ 12 hours</option>
+        </select>
+      </div>
+      <div style="align-self:flex-end;">
+        <button class="btn">Filter</button>
+      </div>
+    </div>
+    <div class="hint" style="margin-top:10px;">Showing <b>open</b> solids only · sorted by proximity. Remote solids appear regardless of distance.</div>
+  </div>
+
+  <!-- Results (other people's open solids — yours live under "My solids") -->
+  <a href="solid.html" style="color:inherit; text-decoration:none;">
+  <div class="card">
+    <div class="row spread">
+      <h3>Help me practice for a mock job interview 🎥</h3>
+      <span class="pill open">open</span>
+    </div>
+    <p class="muted">Big interview next week — I'd love someone to play interviewer over video and give honest feedback.</p>
+    <div class="meta">
+      <span>👤 Mara P.</span>
+      <span class="pill tag">~1h</span>
+      <span class="pill remote">🌐 Remote OK</span>
+      <span>· 2 bids</span>
+    </div>
+  </div>
+  </a>
+
+  <a href="solid.html" style="color:inherit; text-decoration:none;">
+  <div class="card">
+    <div class="row spread">
+      <h3>Airport ride early Friday ✈️</h3>
+      <span class="pill open">open</span>
+    </div>
+    <p class="muted">Need to reach JFK by 6am. Happy to be ready and waiting outside — and to grab you a coffee.</p>
+    <div class="meta">
+      <span>👤 Devin L.</span>
+      <span class="pill tag">~1.5h</span>
+      <span class="pill remote">📍 Brooklyn, NY · in person</span>
+      <span>· 1 bid</span>
+      <span>· 2.0 mi away</span>
+    </div>
+  </div>
+  </a>
+
+  <a href="solid.html" style="color:inherit; text-decoration:none;">
+  <div class="card">
+    <div class="row spread">
+      <h3>Carry groceries up 3 flights this weekend 🛒</h3>
+      <span class="pill open">open</span>
+    </div>
+    <p class="muted">Recovering from a sprained wrist. A few trips up the stairs and I'm set — 20 minutes, tops.</p>
+    <div class="meta">
+      <span>👤 Priya R.</span>
+      <span class="pill tag">~1h</span>
+      <span class="pill remote">📍 Jersey City, NJ · in person</span>
+      <span>· 0 bids · be the first!</span>
+      <span>· 4.7 mi away</span>
+    </div>
+  </div>
+  </a>
+
+  <p class="transition-note"><b>Ask-first by design:</b> the page opens with the ask composer/CTA (the largest element); browsing open solids is the secondary section below. This is the post-signup landing screen, so the very first prompt a new user sees is "what do <i>you</i> need?" — normalizing asking before helping. <b>Transitions:</b> "Ask for a solid" and the example chips both → <a href="new.html">New solid</a> · any open-solid card → <a href="solid.html">Solid detail</a> (to bid) · avatar → <a href="profile.html">your profile</a> · "My solids" → <a href="my-solids.html">dashboard</a>.</p>
+</div>
+</body>
+</html>

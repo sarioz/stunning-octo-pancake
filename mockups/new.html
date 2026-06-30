@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid · Ask for a solid</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Solid<span>.</span></div>
+  <nav>
+    <a href="index.html">Flow map</a>
+    <a href="feed.html">← Feed</a>
+    <a href="my-solids.html">My solids</a>
+    <a href="profile.html" class="avatar" title="You">JR</a>
+  </nav>
+</div>
+
+<div class="wrap narrow">
+  <h1>Ask for a solid</h1>
+  <p class="sub">Asking is normal here. Be specific and kind — the rest takes care of itself.</p>
+
+  <div class="card">
+    <label>What do you need? </label>
+    <input type="text" placeholder="e.g. Someone to walk my dog this Thursday evening">
+
+    <label>A few details</label>
+    <textarea placeholder="Friendly beagle, ~30 min loop, around 6–8pm. Keys from the doorman."></textarea>
+
+    <label>Rough size <span class="muted small">(optional, in hours)</span></label>
+    <input type="number" min="0" step="0.5" placeholder="2">
+    <div class="hint">A person-hours estimate. Helps people self-select and feeds into solid histories.</div>
+
+    <label>Where can this happen?</label>
+    <select id="loc">
+      <option value="remote" selected>🌐 Remotely (default)</option>
+      <option value="preferred">📍 In person preferred</option>
+      <option value="required">📍 In person required</option>
+    </select>
+
+    <div id="placewrap">
+      <label>Location <span class="muted small">(for in-person solids)</span></label>
+      <input type="text" placeholder="Brooklyn, NY">
+      <div class="hint">Used for distance-based search. A neighborhood/area is enough.</div>
+    </div>
+  </div>
+
+  <div class="banner">Reminder: no money, no professional services or skilled trades. Keep it a casual favor.</div>
+
+  <a class="btn big" href="solid-posted.html">Post solid →</a>
+  <a class="btn grey" href="feed.html">Cancel</a>
+
+  <p class="transition-note"><b>Transition:</b> "Post solid" creates it in the <span class="pill open">open</span> state → <a href="solid-posted.html">acknowledgment page</a>, which links on to <a href="my-solids.html">My solids</a>, where it now appears and starts collecting bids. The location field is only relevant when "in person preferred/required" is selected.</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid · Create your account</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Solid<span>.</span></div>
+  <nav>
+    <a href="index.html">Flow map</a>
+    <a href="landing.html">← Landing</a>
+  </nav>
+</div>
+
+<div class="wrap narrow">
+  <h1>Create your account</h1>
+  <p class="sub">Minimal profile: just your name and email — plus two agreements everyone here makes.</p>
+
+  <div class="card">
+    <h3>The basics</h3>
+    <label>Name <span class="muted small">(required)</span></label>
+    <input type="text" placeholder="Jordan Rivera">
+
+    <label>Email <span class="muted small">(required)</span></label>
+    <input type="text" placeholder="you@example.com">
+
+    <label>Home area <span class="muted small">(optional)</span></label>
+    <input type="text" placeholder="The Greater New York Area">
+    <div class="hint">A broad region, LinkedIn-style. Used to filter solids near you — never your exact address.</div>
+
+    <label>Public LinkedIn URL <span class="muted small">(optional)</span></label>
+    <input type="url" placeholder="https://www.linkedin.com/in/…">
+    <div class="hint">Helps others trust who they're meeting. Shown on your profile if provided.</div>
+  </div>
+
+  <div class="card">
+    <h3>Two agreements</h3>
+    <div class="check">
+      <input type="checkbox" id="age">
+      <label for="age" style="margin:0; font-weight:600;">I confirm I am <b>18 years or older</b>. <span class="muted small">Required — solids often mean meeting in real life.</span></label>
+    </div>
+    <div class="check">
+      <input type="checkbox" id="money">
+      <label for="money" style="margin:0; font-weight:600;">I agree that <b>money will not change hands</b> for any solid. <span class="muted small">This is the heart of how Solid works.</span></label>
+    </div>
+  </div>
+
+  <a class="btn big" href="feed.html">Create account →</a>
+  <span class="muted small" style="margin-left:12px;">Already have one? <a href="feed.html">Sign in</a></span>
+
+  <p class="transition-note"><b>Transition:</b> name, email, and both checkboxes are required to enable "Create account". On success → <a href="feed.html">Feed</a>. From the Feed a brand-new user is nudged toward <a href="new.html">Ask for a solid</a>.</p>
+</div>
+</body>
+</html>

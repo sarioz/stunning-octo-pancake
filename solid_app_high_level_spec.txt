@@ -1,0 +1,21 @@
+I want to create a new app, initially web-only. The aim of the app is to provide a lighthearted environment that encourages people to show up for one another in small yet meaningful ways. It is not meant for professional services (legal, medical, counseling, financial). It is also not meant for skilled trades (plumbing, HVAC). A prerequisite of using this app is agreeing that money is not to change hands.
+
+In the following, a "user" means an authenticated user. Every user of this app must be at least 18 years old for safety reasons, since many uses of it would entail people coming together in the real world.
+
+Users have minimal profiles. They can provide a home location / area similarly to LinkedIn (e.g., "The Greater New York Area"), which can be useful for filtering. They can optionally share their public LinkedIn profile URL.
+
+The UX should be designed in such a way as to normalize asking for a "solid". Since I am not a designer, I am not 100% sure about the implications of this at this point, but in my opinion this is something that a lot of social media platforms today don't do.
+
+Users can post their asks for a solid together with an optional "size" estimate in (person-)hours. An example: "I need someone to walk my dog this Thursday evening" (2h). Another example: "I would like someone, preferably a student at _____ College like me, to help me get ready for my second semester calculus final exam" (3h). A solid can be specified as requiring or preferring a specific location. The default is that it can be fulfilled remotely.
+
+A solid, once asked for, starts in an "open" state. Users can "bid" on an "open" solid, which simply means they would be happy to fulfill it.
+
+The user who posted the ask for a solid can then choose one of the bids to indicate who shall complete the ask. They have name and location to go on. The asker and the bidder can then communicate via the platform regarding details. The solid then moves into an "in progress" state.
+
+After a solid is fulfilled, the asker should mark it as "resolved". They can specify the "actual time spent" right before marking a solid as resolved. It is also possible for a solid to move from "in progress" back to "open" in case something doesn't work out. Another possible state for a solid is "withdrawn", as can happen with any solid tied to a deadline (such as an exam date). A user can also withdraw their own solids at any point in time, except those they mark as "resolved".
+
+Users should be able to view one anothers' solid histories: This includes how many solids a person has completed, with a total time spent on them, as well as the number of resolved solids they have asked for, again with a total time spent on them. Users should be able to see counts of one anothers' open and in-progress solids too. Then again, all this might be complicated from a UX perspective, so these are nice-to-haves.
+
+Assuming the system may becomes very popular one day, any user should be able to search within open solids by distance / proximity, and by number of hours.
+
+Before building this app, I would like to see some snapshots of the UI.

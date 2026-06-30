@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid · Mockups & Flow</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Solid<span>.</span></div>
+  <nav>
+    <a href="index.html">Flow map</a>
+    <a href="landing.html">Landing</a>
+    <a href="feed.html">Feed</a>
+  </nav>
+</div>
+
+<div class="wrap">
+  <h1>Solid — static mockups</h1>
+  <p class="sub">Plain HTML screens for the "ask for a solid" app. This page is the map: the numbered boxes are the 10 primary screens, the arrows show how you get between them, and the shorter confirmation/acknowledgment pages are listed under <a href="#interstitials">Interstitial screens</a> below. Every link points to a real mockup, and each screen has a dashed <b>transition note</b> at the bottom describing what happens next.</p>
+
+  <div class="banner">⚠️ Mockups only — nothing is wired to a backend. Links navigate between screens so you can walk the flows. Form buttons just jump to the next logical page.</div>
+
+  <h2>Page navigation</h2>
+  <div class="flowgrid">
+    <div class="node">
+      <h4>① Landing</h4>
+      <div class="muted small">Public pitch: normalize asking for help.</div>
+      <div class="arrows">→ <a href="signup.html">Sign up / Sign in</a></div>
+    </div>
+    <div class="node">
+      <h4>② Sign up</h4>
+      <div class="muted small">18+ gate · no-money agreement · minimal profile.</div>
+      <div class="arrows">→ <a href="feed.html">Feed</a></div>
+    </div>
+    <div class="node">
+      <h4>③ Feed (browse open)</h4>
+      <div class="muted small">Search by distance &amp; hours.</div>
+      <div class="arrows">
+        → <a href="solid.html">Solid detail</a>
+        → <a href="new.html">Ask for a solid</a>
+        → <a href="my-solids.html">My solids</a>
+      </div>
+    </div>
+    <div class="node">
+      <h4>④ Solid detail</h4>
+      <div class="muted small">Read an open ask; place a bid.</div>
+      <div class="arrows">
+        → <a href="bid-placed.html">Bid placed ✓</a>
+        → <a href="profile.html">Asker profile</a>
+        → <a href="feed.html">Back to feed</a>
+      </div>
+    </div>
+    <div class="node">
+      <h4>⑤ Ask for a solid</h4>
+      <div class="muted small">Create: description, size, location.</div>
+      <div class="arrows">
+        → <a href="solid-posted.html">Ask is live ✓</a>
+        → <a href="my-solids.html">My solids (now open)</a>
+      </div>
+    </div>
+    <div class="node">
+      <h4>⑥ My solids</h4>
+      <div class="muted small">Dashboard of asks &amp; fulfillments + state actions.</div>
+      <div class="arrows">
+        → <a href="manage-bids.html">Review bids</a>
+        → <a href="resolve.html">Resolve</a>
+        → <a href="messages.html">Messages</a>
+        → <a href="confirm-reopen.html">Send back to open</a>
+        → <a href="confirm-withdraw.html">Withdraw ask</a>
+        → <a href="confirm-withdraw-bid.html">Withdraw bid</a>
+      </div>
+    </div>
+    <div class="node">
+      <h4>⑦ Review bids</h4>
+      <div class="muted small">Asker picks a bidder → in progress.</div>
+      <div class="arrows">
+        → <a href="profile.html">Bidder profile</a>
+        → <a href="messages.html">Message chosen bidder</a>
+      </div>
+    </div>
+    <div class="node">
+      <h4>⑧ Messages</h4>
+      <div class="muted small">Asker ⇄ chosen bidder arrange details.</div>
+      <div class="arrows">→ <a href="resolve.html">Resolve</a></div>
+    </div>
+    <div class="node">
+      <h4>⑨ Resolve</h4>
+      <div class="muted small">Enter actual hours → resolved (terminal).</div>
+      <div class="arrows">
+        → <a href="solid-resolved.html">Resolved ✓</a>
+        → <a href="feed.html">Feed</a>
+      </div>
+    </div>
+    <div class="node">
+      <h4>⑩ Profile</h4>
+      <div class="muted small">Public solid history &amp; counts.</div>
+      <div class="arrows">→ <a href="feed.html">Feed</a></div>
+    </div>
+  </div>
+
+  <h2 id="interstitials">Interstitial screens</h2>
+  <p class="sub">The 10 boxes above are the primary destinations. These 6 short pages aren't numbered nodes — they're the confirmation/acknowledgment steps reached <i>via the arrows above</i> (kept as edges so the map stays readable). Listed here so the full set of screens is accounted for.</p>
+  <div class="flowgrid">
+    <div class="node">
+      <h4>Acknowledgments <span class="flowtag">after an action</span></h4>
+      <div class="arrows">
+        <a href="solid-posted.html">Ask is live ✓</a> <span class="muted small">(from Ask for a solid)</span><br>
+        <a href="bid-placed.html">Bid placed ✓</a> <span class="muted small">(from Solid detail)</span><br>
+        <a href="solid-resolved.html">Resolved ✓</a> <span class="muted small">(from Resolve)</span>
+      </div>
+    </div>
+    <div class="node">
+      <h4>Confirmations <span class="flowtag">before an action</span></h4>
+      <div class="arrows">
+        <a href="confirm-withdraw.html">Withdraw an ask</a> <span class="muted small">(from My solids)</span><br>
+        <a href="confirm-reopen.html">Send back to open</a> <span class="muted small">(from My solids)</span><br>
+        <a href="confirm-withdraw-bid.html">Withdraw a bid</a> <span class="muted small">(from My solids)</span>
+      </div>
+    </div>
+  </div>
+  <p class="muted small">Plus this page (<b>index.html</b>), the flow map itself — not a product screen. That's 10 primary + 6 interstitial + this map = 17 files.</p>
+
+  <h2>Primary happy path</h2>
+  <div class="card">
+    <div class="small" style="line-height:2.1">
+      <span class="pill tag">Asker</span>
+      <a href="landing.html">Landing</a> →
+      <a href="signup.html">Sign up</a> →
+      <a href="new.html">Ask for a solid</a> →
+      <a href="solid-posted.html">Ask is live ✓</a> →
+      <a href="my-solids.html">My solids</a> →
+      <a href="manage-bids.html">Review bids · pick one</a> →
+      <a href="messages.html">Message bidder</a> →
+      <a href="resolve.html">Resolve · log hours</a> →
+      <a href="solid-resolved.html">Resolved ✓</a> →
+      <a href="feed.html">Feed</a>
+      <div class="divider"></div>
+      <span class="pill tag">Helper / bidder</span>
+      <a href="signup.html">Sign up</a> →
+      <a href="feed.html">Feed · search</a> →
+      <a href="solid.html">Solid detail · place bid</a> →
+      <a href="bid-placed.html">Bid placed ✓</a> →
+      <a href="messages.html">Chat once chosen</a> →
+      <a href="profile.html">Completed count +1</a>
+    </div>
+  </div>
+
+  <h2>Solid state machine</h2>
+  <p class="sub">The transitions every screen is built around. <b>resolved</b> is terminal; withdrawal is allowed from any state except resolved.</p>
+  <div class="statemap">     ┌────── fell through ──────┐
+     ▼                          │
+   ( open ) ───pick a bid──▶ ( in_progress ) ───mark resolved──▶ ( resolved ) ★ terminal
+     │                           │
+     └────────────┬─────────────┘
+                  │ withdraw  (from open OR in_progress — never from resolved)
+                  ▼
+            ( withdrawn ) ★ terminal
+
+  ★ Two terminal states:
+    • resolved  — cannot be withdrawn or reopened. "Actual time spent" is recorded
+                  by the asker immediately before this transition.
+    • withdrawn — reached by withdrawing an open or in-progress ask; not counted in history.
+
+  Note: "fell through" is the reverse of "pick a bid" (in_progress → open).</div>
+
+  <p class="transition-note"><b>Legend of statuses used across screens:</b>
+    <span class="pill open">open</span>
+    <span class="pill progress">in progress</span>
+    <span class="pill resolved">resolved</span>
+    <span class="pill withdrawn">withdrawn</span>
+  </p>
+</div>
+</body>
+</html>

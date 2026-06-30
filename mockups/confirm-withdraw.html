@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid · Withdraw this solid?</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Solid<span>.</span></div>
+  <nav>
+    <a href="index.html">Flow map</a>
+    <a href="my-solids.html">← My solids</a>
+    <a href="profile.html" class="avatar" title="You">JR</a>
+  </nav>
+</div>
+
+<div class="wrap narrow">
+  <h1>Withdraw this solid?</h1>
+  <p class="sub">No worries — sometimes plans change. Just so you know what happens:</p>
+
+  <div class="card">
+    <div class="row spread">
+      <h3 style="margin:0;">Walk my dog this Thursday evening 🐕</h3>
+      <span class="pill open">open</span>
+    </div>
+    <div class="meta" style="margin-top:8px;">
+      <span class="pill tag">~2h</span>
+      <span class="pill remote">📍 Brooklyn, NY · in person required</span>
+      <span>· 3 bids</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <ul class="muted small" style="margin:0; padding-left:18px; line-height:1.9;">
+      <li>It's removed from the open feed — no one new can bid.</li>
+      <li>The <b>3 people who already bid</b> will be let know it's no longer available.</li>
+      <li>If you'd already chosen a helper, they'll be released and notified too.</li>
+      <li>It moves to <span class="pill withdrawn">withdrawn</span> and won't count toward anyone's solid history.</li>
+      <li>Changed your mind later? You can always post a fresh ask.</li>
+    </ul>
+  </div>
+
+  <div class="row" style="gap:10px;">
+    <a class="btn big danger" href="my-solids.html">Yes, withdraw it</a>
+    <a class="btn grey" href="my-solids.html">Never mind, keep it open</a>
+  </div>
+
+  <p class="transition-note"><b>Transitions:</b> reached from a "Withdraw" button on <a href="my-solids.html">My solids</a> (available on any ask that is <span class="pill open">open</span> or <span class="pill progress">in progress</span> — never <span class="pill resolved">resolved</span>). "Yes, withdraw it" → <span class="pill withdrawn">withdrawn</span>, back to <a href="my-solids.html">My solids</a>. "Never mind" returns with no change.</p>
+</div>
+</body>
+</html>

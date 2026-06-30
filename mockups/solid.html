@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid · Practice for a mock interview</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Solid<span>.</span></div>
+  <nav>
+    <a href="index.html">Flow map</a>
+    <a href="feed.html">← Feed</a>
+    <a href="my-solids.html">My solids</a>
+    <a href="profile.html" class="avatar" title="You">JR</a>
+  </nav>
+</div>
+
+<div class="wrap narrow">
+  <a href="feed.html" class="small">← All open solids</a>
+
+  <div class="card" style="margin-top:12px;">
+    <div class="row spread">
+      <h1 style="font-size:24px;">Help me practice for a mock job interview 🎥</h1>
+      <span class="pill open">open</span>
+    </div>
+    <div class="meta" style="margin:8px 0 14px;">
+      <span class="pill tag">~1h</span>
+      <span class="pill remote">🌐 Remote OK</span>
+      <span>· posted 6h ago</span>
+    </div>
+    <p>I've got a big interview next week and would love to run through common questions over video. You'd play interviewer for ~45 minutes and give me honest, candid feedback. 🙏</p>
+
+    <div class="divider"></div>
+    <div class="row spread">
+      <a href="profile.html" class="row" style="gap:10px; color:inherit; text-decoration:none;">
+        <span class="avatar">MP</span>
+        <span>
+          <div style="font-weight:700;">Mara P.</div>
+          <div class="muted small">The Greater New York Area · <span style="color:var(--accent)">view profile &amp; history →</span></div>
+        </span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Bid action -->
+  <div class="card" style="border-color:var(--accent);">
+    <h3>Happy to help with this?</h3>
+    <p class="muted small">Placing a bid just tells Mara you'd gladly do it. They'll pick someone, and then the two of you can chat to sort out details. No commitment to anything until then.</p>
+    <label>Add a note <span class="muted small">(optional)</span></label>
+    <textarea placeholder="I've run lots of mock interviews — happy to throw a few curveballs and give honest notes!"></textarea>
+    <div style="margin-top:14px;">
+      <a class="btn big" href="bid-placed.html">🤝 Place my bid</a>
+    </div>
+    <div class="hint" style="margin-top:10px;">You currently have a bid on this solid? You'd see a "Withdraw bid" option here instead.</div>
+  </div>
+
+  <p class="transition-note"><b>Transitions:</b> "Place my bid" registers your bid → <a href="bid-placed.html">acknowledgment page</a>, which links back to <a href="feed.html">Feed</a>. Asker's name/avatar → <a href="profile.html">their profile &amp; history</a>. The asker's own view of this solid is the <a href="manage-bids.html">Review bids</a> screen, not this one.</p>
+</div>
+</body>
+</html>
