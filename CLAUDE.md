@@ -24,7 +24,7 @@ A web app (web-only initially) for asking friends/strangers for a "solid" — a 
 
 **User** — authenticated, minimal profile: optional home location/area (free-text region like "The Greater New York Area", LinkedIn-style, used for filtering) and optional public LinkedIn profile URL. Identity shown to others is essentially name + location.
 
-**Solid** — an ask posted by a user. Fields include:
+**Solid** — an ask posted by a user. A solid maps to **one continuous time block**, not a series of sessions/recurring help (the size and actual-time-spent are single durations). Fields include:
 - description of the favor
 - optional **size** estimate in (person-)hours
 - location requirement: `remote` (default), or `required`/`preferred` at a specific location
