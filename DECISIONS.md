@@ -26,7 +26,7 @@ A log of the choices made while building the UI mockups, with the reasoning behi
 ## Copy & content
 
 - **Gender-neutral system copy.** The profile has no gender/pronoun field, so any system-generated string referring to another user uses singular "they" or the person's name — never "he/she." Exception: free text written *by users themselves* (e.g. an asker calling their own dog "him") is their own content, not a system inference.
-- **Fixed mockup cast — the end user is always Jordan Rivera (avatar "JR").** A given solid has exactly one owner. Jordan owns the dog walk / calculus prep / couch move; he only *bids* on others' solids (Mara's mock interview, Devin's airport ride, Priya's groceries/essay). Fixed an earlier inconsistency where the dog walk was both Mara's ask and Jordan's, making "You" read as Mara on some pages.
+- **Fixed mockup cast — the end user is always Jordan Rivera (avatar "JR").** A given solid has exactly one owner. Jordan owns the dog walk / calculus prep / couch move; he only *bids* on others' solids (Mara's mock interview, Devin's airport ride, Priya's bookshelf/essay). Fixed an earlier inconsistency where the dog walk was both Mara's ask and Jordan's, making "You" read as Mara on some pages.
 
 ## Domain rules surfaced in the UI
 
