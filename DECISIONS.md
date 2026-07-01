@@ -25,6 +25,7 @@ A log of the choices made while building the UI mockups, with the reasoning behi
 
 ## Copy & content
 
+- **"Show up for someone," not "lend a hand."** The favor-agnostic framing from the spec ("show up for one another") is preferred over "need/lend a hand," which over-indexes on physical/manual tasks and reads oddly for favors like mock interviews or exam help. Feed hero = "What do you need?"; helper heading = "…or show up for someone else." "A hand" is kept only where a solid really is physical (e.g. "a hand moving a couch" in the landing examples list).
 - **No hint of reciprocation / tit-for-tat.** Copy avoids implying the asker offers anything in return (removed "…and to grab you a coffee" from the airport-ride ask). Exchange of any kind — money or in-kind — runs against the no-money premise.
 - **Gender-neutral system copy.** The profile has no gender/pronoun field, so any system-generated string referring to another user uses singular "they" or the person's name — never "he/she." Exception: free text written *by users themselves* (e.g. an asker calling their own dog "him") is their own content, not a system inference.
 - **Fixed mockup cast — the end user is always Jordan Rivera (avatar "JR").** A given solid has exactly one owner. Jordan owns the dog walk / calculus prep / cookie bake; he only *bids* on others' solids (Mara's mock interview, Devin's airport ride, Priya's bookshelf/essay). Fixed an earlier inconsistency where the dog walk was both Mara's ask and Jordan's, making "You" read as Mara on some pages.
