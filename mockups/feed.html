@@ -54,10 +54,9 @@
         <input type="text" placeholder="dog walk, calculus, ride to airport…">
       </div>
       <div style="flex:1; min-width:150px;">
-        <label style="margin-top:0;">Within distance</label>
+        <label style="margin-top:0;">Within distance <span class="muted small">(in-person solids)</span></label>
         <select>
-          <option>Anywhere (incl. remote)</option>
-          <option>Remote only</option>
+          <option>Any distance</option>
           <option>5 miles</option>
           <option selected>10 miles</option>
           <option>25 miles</option>
@@ -78,7 +77,11 @@
         <button class="btn">Filter</button>
       </div>
     </div>
-    <div class="hint" style="margin-top:10px;">Showing <b>open</b> solids only · sorted by proximity. Remote solids appear regardless of distance.</div>
+    <div class="check" style="margin-top:12px;">
+      <input type="checkbox" id="remote" checked>
+      <label for="remote" style="margin:0; font-weight:600;">Include remote solids <span class="muted small">— fulfillable from anywhere, so the distance filter doesn't apply to them</span></label>
+    </div>
+    <div class="hint" style="margin-top:8px;">Showing <b>open</b> solids only · in-person solids sorted by proximity. The distance filter limits in-person solids; remote solids show only when the box above is ticked.</div>
   </div>
 
   <!-- Results (other people's open solids — yours live under "My solids") -->
