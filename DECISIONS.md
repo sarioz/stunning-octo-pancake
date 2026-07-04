@@ -6,7 +6,7 @@ A log of the choices made while building the UI mockups, with the reasoning behi
 
 - **Plain static HTML/CSS mockups, no backend.** The spec asks for "UI snapshots before building." No language/framework/stack is chosen yet; the mockups are throwaway visualizations, not a foundation. Shared styling in `mockups/styles.css`.
 - **The flow map (`mockups/index.html`) is the source of truth for navigation.** Every screen also carries a dashed *transition note* describing what happens next, so each page is self-documenting.
-- **Flow-map structure:** 10 primary screens are numbered nodes; the 6 short confirmation/acknowledgment pages are shown as edges (arrow targets) and listed under "Interstitial screens," not promoted to peer nodes. Rationale: promoting every interstitial clutters the map and flattens the hierarchy. Total = 10 primary + 6 interstitial + the map itself = 17 files.
+- **Flow-map structure:** 10 primary screens are numbered nodes; the 9 short confirmation/acknowledgment pages are shown as edges (arrow targets) and listed under "Interstitial screens," not promoted to peer nodes. Rationale: promoting every interstitial clutters the map and flattens the hierarchy. Total = 10 primary + 9 interstitial + the map itself = 20 files.
 
 ## Product / UX
 
@@ -19,7 +19,8 @@ A log of the choices made while building the UI mockups, with the reasoning behi
 
 - **Acknowledgment *after* create-style actions; confirmation *before* consequential ones.**
   - Acknowledgments (success pages): `solid-posted` (after posting an ask), `bid-placed` (after bidding), `solid-resolved` (after resolving). These reassure and explain "what happens next." Posting/resolving acknowledgments also lean into normalize-asking ("that's the hard part done").
-  - Confirmations (before acting): `confirm-withdraw` (withdraw an ask), `confirm-reopen` (send back to open), `confirm-withdraw-bid` (retract a bid). These actions affect *other people* (releasing bidders or a chosen helper), so they need a "here's what this does" gate, not a post-hoc toast.
+  - Confirmations (before acting): `confirm-withdraw` (withdraw an ask), `confirm-reopen` (send back to open), `confirm-withdraw-bid` (retract a bid). These actions affect *other people* (releasing bidders or a chosen helper), so they need a "here's what this does" gate first.
+  - **Consequential actions are bracketed by both** — a confirmation *before* and an acknowledgment *after* (`withdrawn`, `reopened`, `bid-withdrawn`). Rather than snapping straight back to `my-solids`, the acknowledgment confirms what happened, echoes the affected solid in its new state, and offers a deliberate next step (My solids / Feed). Consistent with the create-style acknowledgments and avoids a jarring silent redirect after a destructive-feeling click. The `reopened` ack is themed to the calculus/Taylor ask (reopen is only reachable from the in-progress card); `withdrawn` is the dog walk; `bid-withdrawn` is Devin's airport ride.
 - **Resolving lands on a resolution acknowledgment, not a user profile.** (An earlier version wrongly linked the resolve button to a profile page.)
 - **Messaging unlocks only after the asker chooses a bid** (solid is `in_progress`), never while `open`. Keeps open solids low-noise and makes the chosen-bid moment meaningful. The spec was silent on this; confirmed by the user.
 

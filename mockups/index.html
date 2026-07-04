@@ -101,26 +101,29 @@
   </div>
 
   <h2 id="interstitials">Interstitial screens</h2>
-  <p class="sub">The 10 boxes above are the primary destinations. These 6 short pages aren't numbered nodes — they're the confirmation/acknowledgment steps reached <i>via the arrows above</i> (kept as edges so the map stays readable). Listed here so the full set of screens is accounted for.</p>
+  <p class="sub">The 10 boxes above are the primary destinations. These 9 short pages aren't numbered nodes — they're the confirmation/acknowledgment steps reached <i>via the arrows above</i> (kept as edges so the map stays readable). Consequential actions are now bracketed by both: a <b>confirmation before</b> and an <b>acknowledgment after</b>. Listed here so the full set of screens is accounted for.</p>
   <div class="flowgrid">
     <div class="node">
       <h4>Acknowledgments <span class="flowtag">after an action</span></h4>
       <div class="arrows">
         <a href="solid-posted.html">Ask is live ✓</a> <span class="muted small">(from Ask for a solid)</span><br>
         <a href="bid-placed.html">Bid placed ✓</a> <span class="muted small">(from Solid detail)</span><br>
-        <a href="solid-resolved.html">Resolved ✓</a> <span class="muted small">(from Resolve)</span>
+        <a href="solid-resolved.html">Resolved ✓</a> <span class="muted small">(from Resolve)</span><br>
+        <a href="reopened.html">Sent back to open ✓</a> <span class="muted small">(after Send back to open)</span><br>
+        <a href="withdrawn.html">Ask withdrawn ✓</a> <span class="muted small">(after Withdraw ask)</span><br>
+        <a href="bid-withdrawn.html">Bid withdrawn ✓</a> <span class="muted small">(after Withdraw bid)</span>
       </div>
     </div>
     <div class="node">
       <h4>Confirmations <span class="flowtag">before an action</span></h4>
       <div class="arrows">
-        <a href="confirm-withdraw.html">Withdraw an ask</a> <span class="muted small">(from My solids)</span><br>
-        <a href="confirm-reopen.html">Send back to open</a> <span class="muted small">(from My solids)</span><br>
-        <a href="confirm-withdraw-bid.html">Withdraw a bid</a> <span class="muted small">(from My solids)</span>
+        <a href="confirm-withdraw.html">Withdraw an ask</a> <span class="muted small">(My solids → <a href="withdrawn.html">ack</a>)</span><br>
+        <a href="confirm-reopen.html">Send back to open</a> <span class="muted small">(My solids → <a href="reopened.html">ack</a>)</span><br>
+        <a href="confirm-withdraw-bid.html">Withdraw a bid</a> <span class="muted small">(My solids → <a href="bid-withdrawn.html">ack</a>)</span>
       </div>
     </div>
   </div>
-  <p class="muted small">Plus this page (<b>index.html</b>), the flow map itself — not a product screen. That's 10 primary + 6 interstitial + this map = 17 files.</p>
+  <p class="muted small">Plus this page (<b>index.html</b>), the flow map itself — not a product screen. That's 10 primary + 9 interstitial + this map = 20 files.</p>
 
   <h2>Primary happy path</h2>
   <div class="card">
