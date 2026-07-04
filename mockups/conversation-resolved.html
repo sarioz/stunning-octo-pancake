@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid · Conversation (resolved)</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Solid<span>.</span></div>
+  <nav>
+    <a href="index.html">Flow map</a>
+    <a href="messages.html">← Messages</a>
+    <a href="my-solids.html">My solids</a>
+    <a href="profile.html" class="avatar" title="You">JR</a>
+  </nav>
+</div>
+
+<div class="wrap narrow">
+  <div class="card" style="margin-bottom:14px;">
+    <div class="row spread">
+      <a href="profile.html" class="row" style="gap:10px; color:inherit; text-decoration:none;">
+        <span class="avatar">SK</span>
+        <span>
+          <div style="font-weight:700;">Sam K.</div>
+          <div class="muted small">Bake cookies with me for the block party 🍪 · <span class="pill resolved">resolved</span></div>
+        </span>
+      </a>
+      <span class="pill tag">actual 1.5h</span>
+    </div>
+  </div>
+
+  <div class="banner">🔒 <b>This conversation is archived.</b> Threads stay open for a couple of days after a solid resolves so you can trade any final thanks or logistics — then they become read-only, kept here for your records.</div>
+
+  <div class="card">
+    <div class="thread">
+      <div class="msg me"><div class="who">You</div>Hey Sam! Door's open whenever — oven's preheating and the dough's chilling.</div>
+      <div class="msg them"><div class="who">Sam</div>On my way, bringing sprinkles 🎉</div>
+      <div class="msg me"><div class="who">You</div>Perfect 🙌</div>
+      <div class="msg them"><div class="who">Sam</div>That was a blast, and they turned out great. Thanks for having me!</div>
+      <div class="msg me"><div class="who">You</div>Thank YOU — no way I make six dozen solo 🍪</div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="row" style="gap:10px;">
+      <input type="text" placeholder="This conversation is closed" style="flex:1;" disabled>
+      <button class="btn" disabled>Send</button>
+    </div>
+    <div class="hint" style="margin-top:8px;">Read-only — the grace window closed. You can still see the full thread anytime.</div>
+  </div>
+
+  <p class="transition-note"><b>Resolved-state variant of the conversation.</b> After "Mark resolved," a thread stays open briefly (a couple of days) for final thanks, then archives to read-only like this. Reached from the <b>Recently resolved</b> section of the <a href="messages.html">Messages</a> inbox or the resolved card in <a href="my-solids.html">My solids</a>. No further state changes — the solid is <span class="pill resolved">resolved</span> (terminal).</p>
+</div>
+</body>
+</html>

@@ -88,7 +88,10 @@
     <div class="node">
       <h4><a href="conversation.html">⑨ Conversation</a></h4>
       <div class="muted small">Asker ⇄ chosen bidder arrange one solid.</div>
-      <div class="arrows">→ <a href="resolve.html">Resolve</a></div>
+      <div class="arrows">
+        → <a href="resolve.html">Resolve</a>
+        → <a href="conversation-resolved.html">Read-only (once resolved)</a>
+      </div>
     </div>
     <div class="node">
       <h4><a href="resolve.html">⑩ Resolve</a></h4>
@@ -106,7 +109,7 @@
   </div>
 
   <h2 id="interstitials">Interstitial screens</h2>
-  <p class="sub">The 11 boxes above are the primary destinations. These 9 short pages aren't numbered nodes — they're the confirmation/acknowledgment steps reached <i>via the arrows above</i> (kept as edges so the map stays readable). Consequential actions are now bracketed by both: a <b>confirmation before</b> and an <b>acknowledgment after</b>. Listed here so the full set of screens is accounted for.</p>
+  <p class="sub">The 11 boxes above are the primary destinations. These 10 short pages aren't numbered nodes — they're the confirmation/acknowledgment steps and one state variant reached <i>via the arrows above</i> (kept as edges so the map stays readable). Consequential actions are bracketed by both a <b>confirmation before</b> and an <b>acknowledgment after</b>. Listed here so the full set of screens is accounted for.</p>
   <div class="flowgrid">
     <div class="node">
       <h4>Acknowledgments <span class="flowtag">after an action</span></h4>
@@ -127,8 +130,14 @@
         <a href="confirm-withdraw-bid.html">Withdraw a bid</a> <span class="muted small">(My solids → <a href="bid-withdrawn.html">ack</a>)</span>
       </div>
     </div>
+    <div class="node">
+      <h4>State variant <span class="flowtag">after resolve</span></h4>
+      <div class="arrows">
+        <a href="conversation-resolved.html">Conversation (read-only)</a> <span class="muted small">(from Conversation / Messages inbox — grace window, then archived)</span>
+      </div>
+    </div>
   </div>
-  <p class="muted small">Plus this page (<b>index.html</b>), the flow map itself — not a product screen. That's 11 primary + 9 interstitial + this map = 21 files.</p>
+  <p class="muted small">Plus this page (<b>index.html</b>), the flow map itself — not a product screen. That's 11 primary + 10 interstitial + this map = 22 files.</p>
 
   <h2>Primary happy path</h2>
   <div class="card">
