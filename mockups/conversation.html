@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid · Conversation</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Solid<span>.</span></div>
+  <nav>
+    <a href="index.html">Flow map</a>
+    <a href="messages.html">← Messages</a>
+    <a href="my-solids.html">My solids</a>
+    <a href="profile.html" class="avatar" title="You">JR</a>
+  </nav>
+</div>
+
+<div class="wrap narrow">
+  <div class="card" style="margin-bottom:14px;">
+    <div class="row spread">
+      <a href="profile.html" class="row" style="gap:10px; color:inherit; text-decoration:none;">
+        <span class="avatar">AT</span>
+        <span>
+          <div style="font-weight:700;">Alex T.</div>
+          <div class="muted small">Walk my dog this Thursday 🐕 · <span class="pill progress">in progress</span></div>
+        </span>
+      </a>
+      <a class="btn sm green" href="resolve.html">Mark resolved</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="thread">
+      <div class="msg them"><div class="who">Alex</div>Hi Jordan! Happy to take Biscuit out Thursday. What time works, and where do I grab the keys?</div>
+      <div class="msg me"><div class="who">You</div>Thanks so much! 🙏 Around 6pm is perfect — the doorman will have the keys ready.</div>
+      <div class="msg them"><div class="who">Alex</div>Got it. I'll do one good ~30–40 min loop around the park so Biscuit's happy and worn out for the evening. I'll text you a pic mid-walk 🐾</div>
+      <div class="msg me"><div class="who">You</div>Perfect — really appreciate it!</div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="row" style="gap:10px;">
+      <input type="text" placeholder="Write a message…" style="flex:1;">
+      <button class="btn">Send</button>
+    </div>
+  </div>
+
+  <p class="transition-note"><b>One thread per solid.</b> This conversation belongs to a single solid and unlocks once a bid is chosen (<span class="pill progress">in progress</span>), staying available through resolution. Reached from the <a href="messages.html">Messages</a> inbox, from "Choose ___" on <a href="manage-bids.html">Review bids</a>, or from a "Message ___" button in <a href="my-solids.html">My solids</a>. <b>Transition:</b> "Mark resolved" (asker only) → <a href="resolve.html">Resolve · log hours</a> · header/avatar → the other person's <a href="profile.html">profile</a>.</p>
+</div>
+</body>
+</html>

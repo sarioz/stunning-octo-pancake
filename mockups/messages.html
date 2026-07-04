@@ -11,41 +11,65 @@
   <div class="brand">Solid<span>.</span></div>
   <nav>
     <a href="index.html">Flow map</a>
-    <a href="my-solids.html">← My solids</a>
+    <a href="feed.html">Feed</a>
+    <a href="my-solids.html">My solids</a>
+    <a href="messages.html">Messages</a>
     <a href="profile.html" class="avatar" title="You">JR</a>
   </nav>
 </div>
 
 <div class="wrap narrow">
-  <div class="card" style="margin-bottom:14px;">
-    <div class="row spread">
-      <div class="row" style="gap:10px;">
-        <span class="avatar">AT</span>
-        <span>
-          <div style="font-weight:700;">Alex T.</div>
-          <div class="muted small">Walk my dog this Thursday 🐕 · <span class="pill progress">in progress</span></div>
-        </span>
-      </div>
-      <a class="btn sm green" href="resolve.html">Mark resolved</a>
-    </div>
-  </div>
+  <h1>Messages</h1>
+  <p class="sub">One conversation per solid. A thread opens as soon as a bid is chosen — the solids you're arranging live here so you don't have to dig through My solids to find them.</p>
 
+  <!-- conversation: Jordan asked, Taylor chosen -->
+  <a href="conversation.html" style="color:inherit; text-decoration:none;">
   <div class="card">
-    <div class="thread">
-      <div class="msg them"><div class="who">Alex</div>Hi Jordan! Happy to take Biscuit out Thursday. What time works, and where do I grab the keys?</div>
-      <div class="msg me"><div class="who">You</div>Thanks so much! 🙏 Around 6pm is perfect — the doorman will have the keys ready.</div>
-      <div class="msg them"><div class="who">Alex</div>Got it. I'll do one good ~30–40 min loop around the park so Biscuit's happy and worn out for the evening. I'll text you a pic mid-walk 🐾</div>
-      <div class="msg me"><div class="who">You</div>Perfect — really appreciate it!</div>
-    </div>
-
-    <div class="divider"></div>
-    <div class="row" style="gap:10px;">
-      <input type="text" placeholder="Write a message…" style="flex:1;">
-      <button class="btn">Send</button>
+    <div class="row spread">
+      <div class="row" style="gap:12px; min-width:0;">
+        <span class="avatar">TB</span>
+        <div style="min-width:0;">
+          <div class="row" style="gap:8px;">
+            <span style="font-weight:700;">Taylor B.</span>
+            <span class="muted small">· you asked</span>
+          </div>
+          <div class="muted small">Help me prep for my calculus final 📐 · <span class="pill progress">in progress</span></div>
+          <div class="muted small" style="margin-top:4px;">Taylor: Tuesday afternoon works — I'll bring practice problems.</div>
+        </div>
+      </div>
+      <div style="text-align:right; white-space:nowrap;">
+        <div class="muted small">2h</div>
+        <span class="pill tag">1 new</span>
+      </div>
     </div>
   </div>
+  </a>
 
-  <p class="transition-note"><b>Context:</b> messaging unlocks once a bid is chosen (<span class="pill progress">in progress</span>) and stays available through resolution. <b>Transition:</b> "Mark resolved" (asker only) → <a href="resolve.html">Resolve · log hours</a>.</p>
+  <!-- conversation: Priya chose Jordan to help -->
+  <a href="conversation.html" style="color:inherit; text-decoration:none;">
+  <div class="card">
+    <div class="row spread">
+      <div class="row" style="gap:12px; min-width:0;">
+        <span class="avatar">PR</span>
+        <div style="min-width:0;">
+          <div class="row" style="gap:8px;">
+            <span style="font-weight:700;">Priya R.</span>
+            <span class="muted small">· you're helping</span>
+          </div>
+          <div class="muted small">Proofread a grad-school essay 📝 · <span class="pill progress">in progress</span></div>
+          <div class="muted small" style="margin-top:4px;">You: Happy to help! When's your deadline?</div>
+        </div>
+      </div>
+      <div style="text-align:right; white-space:nowrap;">
+        <div class="muted small">1d</div>
+      </div>
+    </div>
+  </div>
+  </a>
+
+  <div class="hint" style="margin-top:14px;">Open asks that haven't been matched yet don't appear here — messaging stays locked until you pick a bid (or someone picks yours), which keeps <span class="pill open">open</span> solids low-noise.</div>
+
+  <p class="transition-note"><b>Transitions:</b> reached from the <b>Messages</b> nav link. Each row → the <a href="conversation.html">conversation</a> for that one solid. New threads appear here automatically when "Choose ___" is used on <a href="manage-bids.html">Review bids</a> or when an asker picks your bid. Manage the same solids from <a href="my-solids.html">My solids</a>.</p>
 </div>
 </body>
 </html>

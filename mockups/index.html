@@ -18,7 +18,7 @@
 
 <div class="wrap">
   <h1>Solid — static mockups</h1>
-  <p class="sub">Plain HTML screens for the "ask for a solid" app. This page is the map: the numbered boxes are the 10 primary screens (click a box's title to open that screen), the arrows show how you get between them, and the shorter confirmation/acknowledgment pages are listed under <a href="#interstitials">Interstitial screens</a> below. Every link points to a real mockup, and each screen has a dashed <b>transition note</b> at the bottom describing what happens next.</p>
+  <p class="sub">Plain HTML screens for the "ask for a solid" app. This page is the map: the numbered boxes are the 11 primary screens (click a box's title to open that screen), the arrows show how you get between them, and the shorter confirmation/acknowledgment pages are listed under <a href="#interstitials">Interstitial screens</a> below. Every link points to a real mockup, and each screen has a dashed <b>transition note</b> at the bottom describing what happens next.</p>
 
   <div class="banner">⚠️ Mockups only — nothing is wired to a backend. Links navigate between screens so you can walk the flows. Form buttons just jump to the next logical page.</div>
 
@@ -66,7 +66,7 @@
       <div class="arrows">
         → <a href="manage-bids.html">Review bids</a>
         → <a href="resolve.html">Resolve</a>
-        → <a href="messages.html">Messages</a>
+        → <a href="conversation.html">Message (open conversation)</a>
         → <a href="confirm-reopen.html">Send back to open</a>
         → <a href="confirm-withdraw.html">Withdraw ask</a>
         → <a href="confirm-withdraw-bid.html">Withdraw bid</a>
@@ -77,16 +77,21 @@
       <div class="muted small">Asker picks a bidder → in progress.</div>
       <div class="arrows">
         → <a href="profile.html">Bidder profile</a>
-        → <a href="messages.html">Message chosen bidder</a>
+        → <a href="conversation.html">Message chosen bidder</a>
       </div>
     </div>
     <div class="node">
-      <h4><a href="messages.html">⑧ Messages</a></h4>
-      <div class="muted small">Asker ⇄ chosen bidder arrange details.</div>
+      <h4><a href="messages.html">⑧ Messages (inbox)</a></h4>
+      <div class="muted small">All your active per-solid conversations, in one place.</div>
+      <div class="arrows">→ <a href="conversation.html">Open a conversation</a></div>
+    </div>
+    <div class="node">
+      <h4><a href="conversation.html">⑨ Conversation</a></h4>
+      <div class="muted small">Asker ⇄ chosen bidder arrange one solid.</div>
       <div class="arrows">→ <a href="resolve.html">Resolve</a></div>
     </div>
     <div class="node">
-      <h4><a href="resolve.html">⑨ Resolve</a></h4>
+      <h4><a href="resolve.html">⑩ Resolve</a></h4>
       <div class="muted small">Enter actual hours → resolved (terminal).</div>
       <div class="arrows">
         → <a href="solid-resolved.html">Resolved ✓</a>
@@ -94,7 +99,7 @@
       </div>
     </div>
     <div class="node">
-      <h4><a href="profile.html">⑩ Profile</a></h4>
+      <h4><a href="profile.html">⑪ Profile</a></h4>
       <div class="muted small">Public solid history &amp; counts.</div>
       <div class="arrows">→ <a href="feed.html">Feed</a></div>
     </div>
@@ -123,7 +128,7 @@
       </div>
     </div>
   </div>
-  <p class="muted small">Plus this page (<b>index.html</b>), the flow map itself — not a product screen. That's 10 primary + 9 interstitial + this map = 20 files.</p>
+  <p class="muted small">Plus this page (<b>index.html</b>), the flow map itself — not a product screen. That's 11 primary + 9 interstitial + this map = 21 files.</p>
 
   <h2>Primary happy path</h2>
   <div class="card">
@@ -135,7 +140,7 @@
       <a href="solid-posted.html">Ask is live ✓</a> →
       <a href="my-solids.html">My solids</a> →
       <a href="manage-bids.html">Review bids · pick one</a> →
-      <a href="messages.html">Message bidder</a> →
+      <a href="conversation.html">Message bidder</a> →
       <a href="resolve.html">Resolve · log hours</a> →
       <a href="solid-resolved.html">Resolved ✓</a> →
       <a href="feed.html">Feed</a>
@@ -145,7 +150,7 @@
       <a href="feed.html">Feed · search</a> →
       <a href="solid.html">Solid detail · place bid</a> →
       <a href="bid-placed.html">Bid placed ✓</a> →
-      <a href="messages.html">Chat once chosen</a> →
+      <a href="conversation.html">Chat once chosen</a> →
       <a href="profile.html">Completed count +1</a>
     </div>
   </div>
