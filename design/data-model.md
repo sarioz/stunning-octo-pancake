@@ -1,0 +1,335 @@
+# Data model
+
+PostgreSQL schema for the Solid app. Written as annotated DDL **sketches** — types, keys, constraints, and indexes are indicative, not migration-ready. The goal is to pin down entities, relationships, and the rules the API must enforce.
+
+Extensions assumed: `pgcrypto` (or `uuid-ossp`) for UUIDs, `citext` for case-insensitive email, `postgis` for geospatial search.
+
+---
+
+## Conventions
+
+- Primary keys are `uuid` (`gen_random_uuid()`), so IDs are non-enumerable — no leaking counts or letting anyone walk the ID space (a mild safety win for an 18+ app).
+- Every table has `created_at timestamptz not null default now()`; mutable tables also carry `updated_at`.
+- Timestamps are `timestamptz` (store UTC).
+- Money never appears in this schema — by design (hard product constraint).
+
+---
+
+## Enums
+
+```sql
+CREATE TYPE solid_status      AS ENUM ('open', 'in_progress', 'resolved', 'withdrawn');
+CREATE TYPE location_mode     AS ENUM ('remote', 'preferred', 'required');
+CREATE TYPE bid_status        AS ENUM (
+  'pending', 'chosen',                                    -- active
+  'fulfilled',                                            -- terminal, happy path (solid resolved with this bid)
+  'withdrawn_by_bidder', 'canceled_by_asker',             -- terminal, ended before resolution
+  'ask_withdrawn', 'ask_resolved'                         -- terminal via the parent solid: it was withdrawn, or resolved with a DIFFERENT bidder
+);
+CREATE TYPE place_granularity AS ENUM ('neighborhood', 'locality', 'region');
+CREATE TYPE withdrawn_reason  AS ENUM ('asker', 'expired');                   -- why a solid was withdrawn
+```
+
+- **`solid_status`** — the ask's lifecycle (a *solid* **is** the ask, so there's no separate "ask status"). `resolved` and `withdrawn` are terminal.
+- **`location_mode`** — `remote` (default, no place), or in-person where a place is `preferred` or `required`.
+- **`bid_status`** — lifecycle of one `(solid, bidder)` pair. Active: `pending` → `chosen`. Terminal: `fulfilled` (chosen bid whose solid resolved — happy path), `withdrawn_by_bidder` (bidder backed out), `canceled_by_asker` (asker released the chosen bidder on fall-through), `ask_withdrawn` (asker withdrew the whole solid), `ask_resolved` (solid resolved with a *different* bidder). Every terminal row keeps its `UNIQUE(solid_id, bidder_id)` slot, so a bidder never re-bids the same solid.
+- **`place_granularity`** — how coarse a chosen place is; drives the non-blocking "want to narrow it?" nudge (fires when coarser than `neighborhood`) and the coarse↔precise public/private split.
+- **`withdrawn_reason`** — why a solid was withdrawn: by the `asker` (deliberate) vs `expired` (auto-withdrawn past `expires_at`), so history can show "expired" distinctly.
+
+---
+
+## `users`
+
+Authenticated account + minimal profile. Splits location into a **private precise** point (for matching) and a **public coarse** label (for display).
+
+```sql
+CREATE TABLE users (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name               text        NOT NULL,          -- display name, shown to others
+  email              citext      NOT NULL UNIQUE,
+  email_verified_at  timestamptz,                   -- null until verified
+  password_hash      text        NOT NULL,          -- argon2id / bcrypt
+
+  linkedin_url       text,                           -- public, optional (identity signal)
+
+  -- Location: PRIVATE precise (matching) vs PUBLIC coarse (display)
+  home_point         geography(Point, 4326),         -- PRIVATE: precise coords, never surfaced
+  home_place_name    text,                           -- PRIVATE: e.g. "Midtown East"
+  home_granularity   place_granularity,
+  home_public_label  text,                           -- PUBLIC: coarse, e.g. "Greater NYC"
+                                                      -- (auto-derived from home_point's coarser parent)
+
+  -- Prerequisites of use (18+ app, no money).
+  date_of_birth      date        NOT NULL,           -- self-reported; 18+ enforced app-side at signup
+  no_money_agreed_at timestamptz NOT NULL,           -- non-null = agreed at signup
+
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  updated_at         timestamptz NOT NULL DEFAULT now(),
+  deactivated_at     timestamptz                     -- soft-off for safety/records; excluded from feed & search
+);
+
+CREATE INDEX users_home_gix ON users USING GIST (home_point);
+```
+
+Notes:
+- **All location fields are nullable** — the spec makes home location optional. But proximity *search* only works for a user who has supplied `home_point`; the API nudges them to add it when they search.
+- `home_public_label` is **derived** from the precise point (pick "Midtown East" → we display "Greater NYC"), guaranteeing the public value is genuinely coarser. A user may broaden it further but not make it more precise than the derivation.
+- Age uses a **self-reported date of birth**; the 18+ threshold is enforced in the signup flow (a CHECK can't, since "age ≥ 18" isn't an immutable expression). DOB is **sensitive PII** — never surfaced (public identity stays name + coarse location). Optional stronger verification (ID/selfie) is a plausible later trust feature given the in-person angle.
+
+---
+
+## `sessions`
+
+Server-side sessions backing cookie auth. One row per active login; deleting a row = instant revocation (voluntary logout or a ban).
+
+```sql
+CREATE TABLE sessions (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash   text NOT NULL UNIQUE,        -- store a HASH of the cookie token, never the raw value
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  expires_at   timestamptz NOT NULL,
+  user_agent   text,
+  ip           inet,
+  revoked_at   timestamptz                  -- optional: soft-revoke instead of delete, for audit
+);
+
+CREATE INDEX sessions_user_idx    ON sessions(user_id);
+CREATE INDEX sessions_expires_idx ON sessions(expires_at);
+```
+
+- The cookie carries a random token; we store only `token_hash` (e.g. SHA-256), so a DB leak doesn't hand over live sessions.
+- Revocation: `DELETE` (or set `revoked_at`) by `id` (one device) or `user_id` (all devices — the ban case).
+- A sweep job removes expired rows. Could move to Redis later without schema changes elsewhere.
+- Expiry/refresh policy (idle vs absolute timeout, "remember me," sliding renewal) is deferred — to be written up next against this table.
+
+---
+
+## `solids`
+
+An ask. One continuous time block, one owner. Its location is independent of the asker's home.
+
+```sql
+CREATE TABLE solids (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  asker_id            uuid NOT NULL REFERENCES users(id),
+  description         text NOT NULL,
+  size_hours          numeric(5,2),               -- optional estimate, person-hours
+
+  -- Location of the FAVOR (not the asker's home). Defaults from asker in the UI, overridable.
+  location_mode       location_mode NOT NULL DEFAULT 'remote',
+  location_point      geography(Point, 4326),     -- PRIVATE precise; used for distance; null when remote
+  location_label      text,                        -- PUBLIC coarse label shown in feed; null when remote
+  location_granularity place_granularity,
+  location_precise_note text,                       -- PRIVATE: address/buzzer; revealed to chosen helper only
+
+  expires_at          timestamptz,                 -- optional expiration; ask drops from the feed after this
+
+  status              solid_status NOT NULL DEFAULT 'open',
+  chosen_bid_id       uuid REFERENCES bids(id),    -- set when in_progress (nullable FK, added after bids)
+  actual_hours        numeric(5,2),                -- recorded by asker immediately before resolving
+
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  resolved_at         timestamptz,
+  withdrawn_at        timestamptz,
+  withdrawn_reason    withdrawn_reason,            -- 'asker' or 'expired' (set at withdrawal)
+
+  -- A remote solid has no place; an in-person one must have coords + a public label.
+  CONSTRAINT loc_shape CHECK (
+    (location_mode = 'remote'  AND location_point IS NULL AND location_label IS NULL) OR
+    (location_mode <> 'remote' AND location_point IS NOT NULL AND location_label IS NOT NULL)
+  ),
+  -- Actual hours are required exactly at resolution.
+  CONSTRAINT resolved_hours CHECK (status <> 'resolved' OR actual_hours IS NOT NULL)
+);
+
+-- Feed/search: only open solids are browsable. Partial indexes keep them lean at scale.
+CREATE INDEX solids_open_geo_gix  ON solids USING GIST (location_point) WHERE status = 'open';
+CREATE INDEX solids_open_size_idx ON solids (size_hours)                WHERE status = 'open';
+CREATE INDEX solids_open_recent   ON solids (created_at DESC)           WHERE status = 'open';
+CREATE INDEX solids_asker_idx     ON solids (asker_id);
+```
+
+State-machine rules the API enforces (not all expressible as static constraints):
+- `open ⇄ in_progress` (pick a bid / fell through), `in_progress → resolved`, `open|in_progress → withdrawn`.
+- `resolved` and `withdrawn` are terminal — reject any transition out of them.
+- Setting `chosen_bid_id` ⇒ `status = in_progress`; clearing it (fell through) ⇒ back to `open`, and the released bid becomes **`canceled_by_asker`** (terminal — that bidder can't re-bid; the asker picks a *different* bidder or waits for new ones).
+- **Expiry:** an `open` solid past its `expires_at` is auto-withdrawn by a sweep (`status = withdrawn`, `withdrawn_reason = 'expired'`) — the spec's "deadline passed." Only `open` solids expire this way; an `in_progress` solid is left alone (its parties coordinate timing in chat). Expired solids stay in the owner's history and are removed only from the public feed.
+- **Privacy:** `location_point` and `location_precise_note` are server-side only. The feed exposes `location_label` (coarse) and a computed distance; precise detail surfaces to the chosen helper after `in_progress`.
+
+---
+
+## `bids`
+
+Willingness to fulfill an open solid. At most one per (solid, bidder) — and because an ended bid keeps its row in a terminal status, the unique constraint also enforces **no re-bidding**, however the bid ended.
+
+```sql
+CREATE TABLE bids (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  solid_id     uuid NOT NULL REFERENCES solids(id) ON DELETE CASCADE,
+  bidder_id    uuid NOT NULL REFERENCES users(id),
+  note         text,                               -- optional short pitch (may be empty)
+  status       bid_status NOT NULL DEFAULT 'pending',
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  ended_at     timestamptz,                          -- when it reached a terminal status
+
+  CONSTRAINT one_bid_per_user UNIQUE (solid_id, bidder_id)
+);
+
+CREATE INDEX bids_bidder_idx ON bids(bidder_id);
+```
+
+Rules enforced by the API (cross-table, so not static constraints):
+- A user cannot bid on their **own** solid (`bidder_id <> solids.asker_id`).
+- Bids can only be placed while the solid is `open`.
+- **Choose:** the picked bid → `chosen`, solid → `in_progress`, `solids.chosen_bid_id` set.
+- **Bidder backs out** (while `pending` or `chosen`) → `withdrawn_by_bidder`; if it was the chosen bid, the solid falls back to `open`.
+- **Fall-through** (asker sends an `in_progress` solid back to `open`) → chosen bid → `canceled_by_asker`, `chosen_bid_id` cleared, solid → `open`. Other never-chosen bids stay `pending` and remain pickable.
+- **Resolve** (happy path) → chosen bid → `fulfilled`; every other still-`pending` bid on that solid → `ask_resolved`.
+- **Ask withdrawn** (asker withdraws the whole solid) → every non-terminal bid on it → `ask_withdrawn`.
+- All terminal statuses keep the `(solid_id, bidder_id)` row, so `UNIQUE` blocks any re-bid regardless of how the bid ended.
+
+> `solids.chosen_bid_id` and `bids.solid_id` form a benign cycle; `chosen_bid_id` is a nullable FK added after both tables exist.
+
+---
+
+## `conversations` & `messages`
+
+One thread **per solid**, existing only once the solid is `in_progress` (messaging unlock rule). Two participants: the asker and the chosen helper. After the solid resolves, the thread stays active through a short grace window, then archives read-only.
+
+```sql
+CREATE TABLE conversations (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  solid_id            uuid NOT NULL UNIQUE REFERENCES solids(id) ON DELETE CASCADE,
+  asker_id            uuid NOT NULL REFERENCES users(id),
+  helper_id           uuid NOT NULL REFERENCES users(id),   -- chosen bidder
+  opened_at           timestamptz NOT NULL DEFAULT now(),
+  grace_until         timestamptz,                          -- set at resolution: resolved_at + 2 days (systemwide)
+  archived_at         timestamptz,                          -- when it became read-only
+  last_message_at     timestamptz,                          -- inbox sort key
+  asker_last_read_at  timestamptz,                          -- unread badges
+  helper_last_read_at timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE messages (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  sender_id       uuid NOT NULL REFERENCES users(id),
+  body            text NOT NULL,
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX conversations_asker_idx  ON conversations(asker_id);
+CREATE INDEX conversations_helper_idx ON conversations(helper_id);
+CREATE INDEX conversations_inbox_idx  ON conversations(last_message_at DESC);
+CREATE INDEX messages_thread_idx      ON messages(conversation_id, created_at);
+```
+
+- **Unlock:** a row is created when the asker chooses a bid (solid → `in_progress`). Open solids have no conversation — reinforcing the unlock rule.
+- **Read-only:** posting is allowed while `archived_at IS NULL AND (grace_until IS NULL OR now() <= grace_until)`. A sweep sets `archived_at` once `grace_until` passes (grace window = **2 days**, systemwide); the API rejects new messages afterward. (Static mockups convey this window in copy since they can't show a timer.)
+- **Inbox:** a user's threads = `conversations WHERE asker_id = me OR helper_id = me`, ordered by `last_message_at`; unread = `last_message_at > my_last_read_at`.
+- Transport is REST (poll for new messages); WebSockets are a later upgrade that doesn't change these tables.
+
+---
+
+## Safety scaffolding (sketch) — deferred, not in v1
+
+Safety is a first-class concern (18+, real-world meetings), but reporting/blocking is **out of the v1 schema** by decision. Kept here as a forward sketch so it slots in cleanly later.
+
+```sql
+CREATE TABLE user_blocks (
+  blocker_id uuid NOT NULL REFERENCES users(id),
+  blocked_id uuid NOT NULL REFERENCES users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (blocker_id, blocked_id)
+);
+
+CREATE TABLE reports (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reporter_id      uuid NOT NULL REFERENCES users(id),
+  reported_user_id uuid REFERENCES users(id),
+  solid_id         uuid REFERENCES solids(id),
+  reason           text NOT NULL,
+  details          text,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  handled_at       timestamptz
+);
+```
+
+Blocks would filter feed/search and prevent bidding/messaging between the pair. Whether this is in the first cut is an open question.
+
+---
+
+## Derived: solid history & stats
+
+The per-user history (spec's "solid history") is **computed**, not stored — no counters to drift. Examples:
+
+```sql
+-- Solids this user COMPLETED for others (their bid was fulfilled):
+SELECT count(*), coalesce(sum(s.actual_hours), 0)
+FROM bids b
+JOIN solids s ON s.id = b.solid_id
+WHERE b.bidder_id = $1 AND b.status = 'fulfilled';
+
+-- Solids this user ASKED and got resolved:
+SELECT count(*), coalesce(sum(s.actual_hours), 0)
+FROM solids s
+WHERE s.asker_id = $1 AND s.status = 'resolved';
+
+-- This user's live counts:
+SELECT status, count(*) FROM solids
+WHERE asker_id = $1 AND status IN ('open','in_progress')
+GROUP BY status;
+```
+
+If profile views ever get hot, these become a materialized view or maintained counters — deferred; correctness-by-query first.
+
+---
+
+## Search strategy (open solids)
+
+Feed search filters open solids by **proximity** and **size**, with remoteness as an independent dimension (matching the mockups).
+
+```sql
+-- :point = the searcher's PRIVATE home_point; :radius_m meters; :max_hours; :include_remote bool
+SELECT s.id, s.description, s.size_hours, s.location_label,
+       CASE WHEN s.location_point IS NOT NULL
+            THEN ST_Distance(s.location_point, :point) END AS meters
+FROM solids s
+WHERE s.status = 'open'
+  AND (s.expires_at IS NULL OR s.expires_at > now())
+  AND (:max_hours IS NULL OR s.size_hours <= :max_hours)
+  AND (
+        (:include_remote AND s.location_mode = 'remote')
+     OR (s.location_point IS NOT NULL AND ST_DWithin(s.location_point, :point, :radius_m))
+      )
+ORDER BY meters NULLS FIRST, s.created_at DESC
+LIMIT :page_size;   -- keyset pagination in practice
+```
+
+Scaling notes:
+- The partial GiST index on `location_point WHERE status='open'` keeps proximity fast and small (only open solids are searchable).
+- `ST_DWithin` (index-assisted) for the radius; `ST_Distance` only to display/sort the survivors.
+- Distance applies to in-person solids only; the `include_remote` toggle handles remote asks separately — no ambiguous combined dropdown.
+- Keyset pagination over `(created_at, id)` rather than OFFSET for large result sets.
+
+---
+
+## Decisions & open questions
+
+Resolved during design:
+- **Scheduling** → optional `expires_at` on a solid (an expiration date; the ask drops from the feed afterward). *[applied]*
+- **Age gating** → self-reported **date of birth** at signup, 18+ enforced app-side; DOB is sensitive PII, never surfaced. Optional ID verification is a possible later trust feature. *[applied]*
+- **Safety scaffolding (`reports`/`user_blocks`)** → deferred; not in v1. *[applied]*
+- **Soft delete** → yes, `deactivated_at` on users (deactivated accounts drop from feed/search; hours from solids they helped resolve still count toward the *other* party's history). *[applied]*
+- **Bid `note`** → optional; a bid may have an empty note. *[already nullable]*
+- **Bid terminal states** → distinct, for bookkeeping: `fulfilled` (happy path), `withdrawn_by_bidder`, `canceled_by_asker` (fall-through release), `ask_withdrawn` (whole solid withdrawn), `ask_resolved` (solid resolved with someone else). All keep the `(solid, bidder)` row, so no re-bid. *[applied]*
+- **Grace-window duration** → fixed at **2 days**, systemwide constant. *[applied]*
+- **Expiry behavior** → auto-withdraw `open` solids past `expires_at` (`withdrawn_reason = 'expired'`); `in_progress` solids are exempt. Expired solids stay in the owner's history and leave only the public feed. *[applied]*
+
+Still open:
+- *(none blocking — ready to draft `api-routes.md`)*
