@@ -25,7 +25,7 @@ CREATE TYPE bid_status        AS ENUM (
   'pending', 'chosen',                                    -- active
   'fulfilled',                                            -- terminal, happy path (solid resolved with this bid)
   'withdrawn_by_bidder', 'canceled_by_asker',             -- terminal, ended before resolution
-  'ask_withdrawn', 'ask_resolved'                         -- terminal via the parent solid: it was withdrawn, or resolved with a DIFFERENT bidder
+  'ask_withdrawn', 'ask_resolved_by_another'              -- terminal via the parent solid: withdrawn, or resolved with a different bidder
 );
 CREATE TYPE place_granularity AS ENUM ('neighborhood', 'locality', 'region');
 CREATE TYPE withdrawn_reason  AS ENUM ('asker', 'expired');                   -- why a solid was withdrawn
@@ -33,9 +33,25 @@ CREATE TYPE withdrawn_reason  AS ENUM ('asker', 'expired');                   --
 
 - **`solid_status`** — the ask's lifecycle (a *solid* **is** the ask, so there's no separate "ask status"). `resolved` and `withdrawn` are terminal.
 - **`location_mode`** — `remote` (default, no place), or in-person where a place is `preferred` or `required`.
-- **`bid_status`** — lifecycle of one `(solid, bidder)` pair. Active: `pending` → `chosen`. Terminal: `fulfilled` (chosen bid whose solid resolved — happy path), `withdrawn_by_bidder` (bidder backed out), `canceled_by_asker` (asker released the chosen bidder on fall-through), `ask_withdrawn` (asker withdrew the whole solid), `ask_resolved` (solid resolved with a *different* bidder). Every terminal row keeps its `UNIQUE(solid_id, bidder_id)` slot, so a bidder never re-bids the same solid.
+- **`bid_status`** — lifecycle of one `(solid, bidder)` pair. Active: `pending` → `chosen`. Terminal: `fulfilled` (chosen bid whose solid resolved — happy path), `withdrawn_by_bidder` (bidder backed out), `canceled_by_asker` (asker released the chosen bidder on fall-through), `ask_withdrawn` (asker withdrew the whole solid), `ask_resolved_by_another` (solid resolved with a *different* bidder). Every terminal row keeps its `UNIQUE(solid_id, bidder_id)` slot, so a bidder never re-bids the same solid.
 - **`place_granularity`** — how coarse a chosen place is; drives the non-blocking "want to narrow it?" nudge (fires when coarser than `neighborhood`) and the coarse↔precise public/private split.
 - **`withdrawn_reason`** — why a solid was withdrawn: by the `asker` (deliberate) vs `expired` (auto-withdrawn past `expires_at`), so history can show "expired" distinctly.
+
+---
+
+## Policy constants
+
+Durations that policy depends on are defined **once**, as `IMMUTABLE` functions, so DDL defaults and application logic reference a single source of truth instead of restating magic numbers in prose or comments (which drift). If any should become ops-tunable at runtime rather than fixed policy, promote it to a one-row `policy` config table instead.
+
+```sql
+CREATE FUNCTION const_session_absolute_ttl()   RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '90 days'  $$;  -- hard session cap
+CREATE FUNCTION const_session_idle_remember()  RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '14 days'  $$;  -- idle window, "remember me"
+CREATE FUNCTION const_session_idle_default()   RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '12 hours' $$;  -- idle window, otherwise
+CREATE FUNCTION const_session_renew_throttle() RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '1 hour'   $$;  -- min gap between sliding renewal writes
+CREATE FUNCTION const_conversation_grace()     RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '2 days'   $$;  -- post-resolve read-only grace
+```
+
+Referenced by `sessions` (idle/absolute expiry, renewal throttle) and `conversations.grace_until`.
 
 ---
 
@@ -90,8 +106,8 @@ CREATE TABLE sessions (
   token_hash          text        NOT NULL UNIQUE,    -- store a HASH of the cookie token, never the raw value
   created_at          timestamptz NOT NULL DEFAULT now(),
   last_seen_at        timestamptz NOT NULL DEFAULT now(),
-  expires_at          timestamptz NOT NULL,           -- IDLE expiry; slides forward on activity
-  absolute_expires_at timestamptz NOT NULL,           -- HARD cap = created_at + 90 days; never extended
+  expires_at          timestamptz NOT NULL,           -- IDLE expiry; app sets = now() + const_session_idle_*(); slides forward
+  absolute_expires_at timestamptz NOT NULL DEFAULT (now() + const_session_absolute_ttl()),  -- hard cap; never extended
   persistent          boolean     NOT NULL,           -- "remember me": true → 14d idle window, false → 12h
   user_agent          text,
   ip                  inet,
@@ -108,9 +124,9 @@ CREATE INDEX sessions_expires_idx ON sessions(expires_at);
 
 **Session lifetime policy:**
 - **Validity** (checked each request): `revoked_at IS NULL AND now() < expires_at AND now() < absolute_expires_at`.
-- **Two timeouts:** `expires_at` is a **sliding idle** expiry — **14 days** for a "remember me" session, **12 hours** otherwise; `absolute_expires_at` is a **hard 90-day cap** from creation, never extended (bounds a stolen cookie's lifetime even if it keeps being used).
-- **Sliding renewal, cheaply:** on activity push `expires_at` + `last_seen_at` forward by the idle window — but only *write* when >1h has elapsed since `last_seen_at`, so it's a read per request and a write at most hourly.
-- **"Remember me":** unchecked → `persistent = false`, a browser-session cookie (no `Max-Age`) + the 12h idle window; checked → `persistent = true`, a persistent cookie + the 14d window. Both stay bounded by the 90-day cap.
+- **Two timeouts:** `expires_at` is a **sliding idle** expiry — `now() + const_session_idle_remember()` for a "remember me" session, `const_session_idle_default()` otherwise; `absolute_expires_at` is the **hard cap** (`created_at + const_session_absolute_ttl()`), never extended, bounding a stolen cookie's lifetime even if it keeps being used.
+- **Sliding renewal, cheaply:** on activity push `expires_at` + `last_seen_at` forward by the idle window — but only *write* when more than `const_session_renew_throttle()` has elapsed since `last_seen_at`, so it's a read per request and a bounded write rate.
+- **"Remember me":** unchecked → `persistent = false`, a browser-session cookie (no `Max-Age`) + the `const_session_idle_default()` window; checked → `persistent = true`, a persistent cookie + `const_session_idle_remember()`. Both stay bounded by the absolute cap.
 - **Rotation:** issue a fresh `id`/`token_hash` on login (defeats session fixation) and on password change — where we also revoke the user's *other* sessions (`WHERE user_id = $1 AND id <> :current`), so a password change boots any attacker.
 - **Step-up re-auth:** the most sensitive actions (change email/password, delete account) require re-entering the password even within a valid session.
 
@@ -198,7 +214,7 @@ Rules enforced by the API (cross-table, so not static constraints):
 - **Choose:** the picked bid → `chosen`, solid → `in_progress`, `solids.chosen_bid_id` set.
 - **Bidder backs out** (while `pending` or `chosen`) → `withdrawn_by_bidder`; if it was the chosen bid, the solid falls back to `open`.
 - **Fall-through** (asker sends an `in_progress` solid back to `open`) → chosen bid → `canceled_by_asker`, `chosen_bid_id` cleared, solid → `open`. Other never-chosen bids stay `pending` and remain pickable.
-- **Resolve** (happy path) → chosen bid → `fulfilled`; every other still-`pending` bid on that solid → `ask_resolved`.
+- **Resolve** (happy path) → chosen bid → `fulfilled`; every other still-`pending` bid on that solid → `ask_resolved_by_another`.
 - **Ask withdrawn** (asker withdraws the whole solid) → every non-terminal bid on it → `ask_withdrawn`.
 - All terminal statuses keep the `(solid_id, bidder_id)` row, so `UNIQUE` blocks any re-bid regardless of how the bid ended.
 
@@ -218,7 +234,7 @@ CREATE TABLE conversations (
   asker_id            uuid NOT NULL REFERENCES users(id),        -- = solid.asker (denormalized participant)
   helper_id           uuid NOT NULL REFERENCES users(id),        -- = bid.bidder, the chosen helper
   opened_at           timestamptz NOT NULL DEFAULT now(),
-  grace_until         timestamptz,                          -- set at resolution: resolved_at + 2 days (systemwide)
+  grace_until         timestamptz,                          -- set at resolution = resolved_at + const_conversation_grace()
   archived_at         timestamptz,                          -- read-only once set (fall-through, or grace window elapsed)
   last_message_at     timestamptz,                          -- inbox sort key
   asker_last_read_at  timestamptz,                          -- unread badges
@@ -242,7 +258,7 @@ CREATE INDEX messages_thread_idx      ON messages(conversation_id, created_at);
 
 - **Unlock:** a row is created when the asker chooses a bid (solid → `in_progress`), anchored to that bid via `bid_id`. Open solids and un-chosen bids have no conversation — reinforcing the unlock rule.
 - **Denormalized, immutably:** `solid_id`, `asker_id`, `helper_id` are copied from the bid at creation and never change (a bid's solid/bidder and a solid's asker are all fixed), so there's no sync risk — they exist only to keep inbox/participant queries join-free.
-- **Read-only:** posting is allowed while `archived_at IS NULL AND (grace_until IS NULL OR now() <= grace_until)`. `archived_at` is set two ways: immediately on **fall-through** (the arrangement is off; the bid becomes `canceled_by_asker`), or by the post-resolve sweep once `grace_until` passes (grace window = **2 days**, systemwide). The API rejects new messages afterward. (Static mockups convey the window in copy since they can't show a timer.)
+- **Read-only:** posting is allowed while `archived_at IS NULL AND (grace_until IS NULL OR now() <= grace_until)`. `archived_at` is set two ways: immediately on **fall-through** (the arrangement is off; the bid becomes `canceled_by_asker`), or by the post-resolve sweep once `grace_until` passes (grace window = `const_conversation_grace()`). The API rejects new messages afterward. (Static mockups convey the window in copy since they can't show a timer.)
 - **Inbox:** a user's threads = `conversations WHERE asker_id = me OR helper_id = me`, ordered by `last_message_at`; unread = `last_message_at > my_last_read_at`.
 - Transport is REST (poll for new messages); WebSockets are a later upgrade that doesn't change these tables.
 
@@ -339,10 +355,10 @@ Resolved during design:
 - **Safety scaffolding (`reports`/`user_blocks`)** → deferred; not in v1. *[applied]*
 - **Soft delete** → yes, `deactivated_at` on users (deactivated accounts drop from feed/search; hours from solids they helped resolve still count toward the *other* party's history). *[applied]*
 - **Bid `note`** → optional; a bid may have an empty note. *[already nullable]*
-- **Bid terminal states** → distinct, for bookkeeping: `fulfilled` (happy path), `withdrawn_by_bidder`, `canceled_by_asker` (fall-through release), `ask_withdrawn` (whole solid withdrawn), `ask_resolved` (solid resolved with someone else). All keep the `(solid, bidder)` row, so no re-bid. *[applied]*
+- **Bid terminal states** → distinct, for bookkeeping: `fulfilled` (happy path), `withdrawn_by_bidder`, `canceled_by_asker` (fall-through release), `ask_withdrawn` (whole solid withdrawn), `ask_resolved_by_another` (solid resolved with someone else). All keep the `(solid, bidder)` row, so no re-bid. *[applied]*
 - **Grace-window duration** → fixed at **2 days**, systemwide constant. *[applied]*
 - **Expiry behavior** → auto-withdraw `open` solids past `expires_at` (`withdrawn_reason = 'expired'`); `in_progress` solids are exempt. Expired solids stay in the owner's history and leave only the public feed. *[applied]*
-- **Session lifetime** → sliding idle expiry (14d "remember me" / 12h otherwise) + hard 90-day absolute cap; hourly-throttled renewal; ID rotation + revoke-other-sessions on password change; step-up re-auth on sensitive actions. *[applied]*
+- **Session lifetime** → sliding idle expiry (14d "remember me" / 12h otherwise) + hard 90-day absolute cap; hourly-throttled renewal; ID rotation + revoke-other-sessions on password change; step-up re-auth on sensitive actions. Durations centralized as `const_*` SQL constants (see Policy constants). *[applied]*
 
 Still open:
 - *(none blocking — ready to draft `api-routes.md`)*
