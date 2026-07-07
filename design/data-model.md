@@ -87,12 +87,14 @@ CREATE TABLE sessions (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash   text NOT NULL UNIQUE,        -- store a HASH of the cookie token, never the raw value
-  created_at   timestamptz NOT NULL DEFAULT now(),
-  last_seen_at timestamptz NOT NULL DEFAULT now(),
-  expires_at   timestamptz NOT NULL,
-  user_agent   text,
-  ip           inet,
-  revoked_at   timestamptz                  -- optional: soft-revoke instead of delete, for audit
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  last_seen_at        timestamptz NOT NULL DEFAULT now(),
+  expires_at          timestamptz NOT NULL,        -- IDLE expiry; slides forward on activity
+  absolute_expires_at timestamptz NOT NULL,        -- HARD cap = created_at + 90 days; never extended
+  persistent          boolean     NOT NULL,        -- "remember me": true → 14d idle window, false → 12h
+  user_agent          text,
+  ip                  inet,
+  revoked_at          timestamptz                  -- soft-revoke instead of delete, for audit
 );
 
 CREATE INDEX sessions_user_idx    ON sessions(user_id);
@@ -102,7 +104,14 @@ CREATE INDEX sessions_expires_idx ON sessions(expires_at);
 - The cookie carries a random token; we store only `token_hash` (e.g. SHA-256), so a DB leak doesn't hand over live sessions.
 - Revocation: `DELETE` (or set `revoked_at`) by `id` (one device) or `user_id` (all devices — the ban case).
 - A sweep job removes expired rows. Could move to Redis later without schema changes elsewhere.
-- Expiry/refresh policy (idle vs absolute timeout, "remember me," sliding renewal) is deferred — to be written up next against this table.
+
+**Session lifetime policy:**
+- **Validity** (checked each request): `revoked_at IS NULL AND now() < expires_at AND now() < absolute_expires_at`.
+- **Two timeouts:** `expires_at` is a **sliding idle** expiry — **14 days** for a "remember me" session, **12 hours** otherwise; `absolute_expires_at` is a **hard 90-day cap** from creation, never extended (bounds a stolen cookie's lifetime even if it keeps being used).
+- **Sliding renewal, cheaply:** on activity push `expires_at` + `last_seen_at` forward by the idle window — but only *write* when >1h has elapsed since `last_seen_at`, so it's a read per request and a write at most hourly.
+- **"Remember me":** unchecked → `persistent = false`, a browser-session cookie (no `Max-Age`) + the 12h idle window; checked → `persistent = true`, a persistent cookie + the 14d window. Both stay bounded by the 90-day cap.
+- **Rotation:** issue a fresh `id`/`token_hash` on login (defeats session fixation) and on password change — where we also revoke the user's *other* sessions (`WHERE user_id = $1 AND id <> :current`), so a password change boots any attacker.
+- **Step-up re-auth:** the most sensitive actions (change email/password, delete account) require re-entering the password even within a valid session.
 
 ---
 
@@ -330,6 +339,7 @@ Resolved during design:
 - **Bid terminal states** → distinct, for bookkeeping: `fulfilled` (happy path), `withdrawn_by_bidder`, `canceled_by_asker` (fall-through release), `ask_withdrawn` (whole solid withdrawn), `ask_resolved` (solid resolved with someone else). All keep the `(solid, bidder)` row, so no re-bid. *[applied]*
 - **Grace-window duration** → fixed at **2 days**, systemwide constant. *[applied]*
 - **Expiry behavior** → auto-withdraw `open` solids past `expires_at` (`withdrawn_reason = 'expired'`); `in_progress` solids are exempt. Expired solids stay in the owner's history and leave only the public feed. *[applied]*
+- **Session lifetime** → sliding idle expiry (14d "remember me" / 12h otherwise) + hard 90-day absolute cap; hourly-throttled renewal; ID rotation + revoke-other-sessions on password change; step-up re-auth on sensitive actions. *[applied]*
 
 Still open:
 - *(none blocking — ready to draft `api-routes.md`)*
