@@ -9,7 +9,8 @@ Extensions assumed: `pgcrypto` (or `uuid-ossp`) for UUIDs, `citext` for case-ins
 ## Conventions
 
 - Primary keys are `uuid` (`gen_random_uuid()`), so IDs are non-enumerable — no leaking counts or letting anyone walk the ID space (a mild safety win for an 18+ app).
-- Every table has `created_at timestamptz not null default now()`; mutable tables also carry `updated_at`.
+- Every table has `created_at timestamptz not null default now()`; mutable tables also carry `updated_at`, **except** where a purpose-specific timestamp already tracks change (`sessions.last_seen_at`; `conversations.last_message_at`/`archived_at`).
+- **Users are soft-deleted** (`deactivated_at`), never hard-deleted — so foreign keys into `users` are `RESTRICT` (the default `NO ACTION`). The sole exception is `sessions.user_id` (`ON DELETE CASCADE`), since sessions are pure derived auth state, safe to purge with an account.
 - Timestamps are `timestamptz` (store UTC).
 - Money never appears in this schema — by design (hard product constraint).
 
@@ -56,7 +57,7 @@ CREATE TABLE users (
   home_point         geography(Point, 4326),         -- PRIVATE: precise coords, never surfaced
   home_place_name    text,                           -- PRIVATE: e.g. "Midtown East"
   home_granularity   place_granularity,
-  home_public_label  text,                           -- PUBLIC: coarse, e.g. "Greater NYC"
+  home_label         text,                           -- PUBLIC: coarse, e.g. "Greater NYC"
                                                       -- (auto-derived from home_point's coarser parent)
 
   -- Prerequisites of use (18+ app, no money).
@@ -73,7 +74,7 @@ CREATE INDEX users_home_gix ON users USING GIST (home_point);
 
 Notes:
 - **All location fields are nullable** — the spec makes home location optional. But proximity *search* only works for a user who has supplied `home_point`; the API nudges them to add it when they search.
-- `home_public_label` is **derived** from the precise point (pick "Midtown East" → we display "Greater NYC"), guaranteeing the public value is genuinely coarser. A user may broaden it further but not make it more precise than the derivation.
+- `home_label` is **derived** from the precise point (pick "Midtown East" → we display "Greater NYC"), guaranteeing the public value is genuinely coarser. A user may broaden it further but not make it more precise than the derivation.
 - Age uses a **self-reported date of birth**; the 18+ threshold is enforced in the signup flow (a CHECK can't, since "age ≥ 18" isn't an immutable expression). DOB is **sensitive PII** — never surfaced (public identity stays name + coarse location). Optional stronger verification (ID/selfie) is a plausible later trust feature given the in-person angle.
 
 ---
@@ -84,17 +85,17 @@ Server-side sessions backing cookie auth. One row per active login; deleting a r
 
 ```sql
 CREATE TABLE sessions (
-  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  token_hash   text NOT NULL UNIQUE,        -- store a HASH of the cookie token, never the raw value
+  id                  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id             uuid        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash          text        NOT NULL UNIQUE,    -- store a HASH of the cookie token, never the raw value
   created_at          timestamptz NOT NULL DEFAULT now(),
   last_seen_at        timestamptz NOT NULL DEFAULT now(),
-  expires_at          timestamptz NOT NULL,        -- IDLE expiry; slides forward on activity
-  absolute_expires_at timestamptz NOT NULL,        -- HARD cap = created_at + 90 days; never extended
-  persistent          boolean     NOT NULL,        -- "remember me": true → 14d idle window, false → 12h
+  expires_at          timestamptz NOT NULL,           -- IDLE expiry; slides forward on activity
+  absolute_expires_at timestamptz NOT NULL,           -- HARD cap = created_at + 90 days; never extended
+  persistent          boolean     NOT NULL,           -- "remember me": true → 14d idle window, false → 12h
   user_agent          text,
   ip                  inet,
-  revoked_at          timestamptz                  -- soft-revoke instead of delete, for audit
+  revoked_at          timestamptz                     -- soft-revoke instead of delete, for audit
 );
 
 CREATE INDEX sessions_user_idx    ON sessions(user_id);
@@ -121,29 +122,29 @@ An ask. One continuous time block, one owner. Its location is independent of the
 
 ```sql
 CREATE TABLE solids (
-  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  asker_id            uuid NOT NULL REFERENCES users(id),
-  description         text NOT NULL,
-  size_hours          numeric(5,2),               -- optional estimate, person-hours
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  asker_id              uuid NOT NULL REFERENCES users(id),
+  description           text NOT NULL,
+  size_hours            numeric(5,2),                 -- optional estimate, person-hours
 
   -- Location of the FAVOR (not the asker's home). Defaults from asker in the UI, overridable.
-  location_mode       location_mode NOT NULL DEFAULT 'remote',
-  location_point      geography(Point, 4326),     -- PRIVATE precise; used for distance; null when remote
-  location_label      text,                        -- PUBLIC coarse label shown in feed; null when remote
-  location_granularity place_granularity,
-  location_precise_note text,                       -- PRIVATE: address/buzzer; revealed to chosen helper only
+  location_mode         location_mode NOT NULL DEFAULT 'remote',
+  location_point        geography(Point, 4326),       -- PRIVATE precise; used for distance; null when remote
+  location_label        text,                         -- PUBLIC coarse label shown in feed; null when remote
+  location_granularity  place_granularity,
+  location_precise_note text,                         -- PRIVATE: address/buzzer; revealed to chosen helper only
 
-  expires_at          timestamptz,                 -- optional expiration; ask drops from the feed after this
+  expires_at            timestamptz,                  -- optional expiration; ask drops from the feed after this
 
-  status              solid_status NOT NULL DEFAULT 'open',
-  chosen_bid_id       uuid REFERENCES bids(id),    -- set when in_progress (nullable FK, added after bids)
-  actual_hours        numeric(5,2),                -- recorded by asker immediately before resolving
+  status                solid_status NOT NULL DEFAULT 'open',
+  chosen_bid_id         uuid REFERENCES bids(id),     -- set when in_progress (nullable FK, added after bids)
+  actual_hours          numeric(5,2),                 -- recorded by asker immediately before resolving
 
-  created_at          timestamptz NOT NULL DEFAULT now(),
-  updated_at          timestamptz NOT NULL DEFAULT now(),
-  resolved_at         timestamptz,
-  withdrawn_at        timestamptz,
-  withdrawn_reason    withdrawn_reason,            -- 'asker' or 'expired' (set at withdrawal)
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  resolved_at           timestamptz,
+  withdrawn_at          timestamptz,
+  withdrawn_reason      withdrawn_reason,             -- 'asker' or 'expired' (set at withdrawal)
 
   -- A remote solid has no place; an in-person one must have coords + a public label.
   CONSTRAINT loc_shape CHECK (
@@ -155,10 +156,10 @@ CREATE TABLE solids (
 );
 
 -- Feed/search: only open solids are browsable. Partial indexes keep them lean at scale.
-CREATE INDEX solids_open_geo_gix  ON solids USING GIST (location_point) WHERE status = 'open';
-CREATE INDEX solids_open_size_idx ON solids (size_hours)                WHERE status = 'open';
-CREATE INDEX solids_open_recent   ON solids (created_at DESC)           WHERE status = 'open';
-CREATE INDEX solids_asker_idx     ON solids (asker_id);
+CREATE INDEX solids_open_geo_gix    ON solids USING GIST (location_point) WHERE status = 'open';
+CREATE INDEX solids_open_size_idx   ON solids (size_hours)                WHERE status = 'open';
+CREATE INDEX solids_open_recent_idx ON solids (created_at DESC)           WHERE status = 'open';
+CREATE INDEX solids_asker_idx       ON solids (asker_id);
 ```
 
 State-machine rules the API enforces (not all expressible as static constraints):
@@ -207,17 +208,18 @@ Rules enforced by the API (cross-table, so not static constraints):
 
 ## `conversations` & `messages`
 
-One thread **per solid**, existing only once the solid is `in_progress` (messaging unlock rule). Two participants: the asker and the chosen helper. After the solid resolves, the thread stays active through a short grace window, then archives read-only.
+One thread **per chosen bid** — created when a bid is chosen (solid → `in_progress`, the messaging unlock rule). Two participants: the asker and the chosen helper (the bid's bidder). Because a solid can cycle through helpers via fall-through, it may accumulate several threads over time — one per chosen-bid stint — though only one is ever active. After the solid resolves, the winning thread stays active through a short grace window, then archives read-only.
 
 ```sql
 CREATE TABLE conversations (
   id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  solid_id            uuid NOT NULL UNIQUE REFERENCES solids(id) ON DELETE CASCADE,
-  asker_id            uuid NOT NULL REFERENCES users(id),
-  helper_id           uuid NOT NULL REFERENCES users(id),   -- chosen bidder
+  bid_id              uuid NOT NULL UNIQUE REFERENCES bids(id),  -- the chosen bid this thread arranges (each bid → 0 or 1 conversation)
+  solid_id            uuid NOT NULL REFERENCES solids(id) ON DELETE CASCADE,  -- denormalized from the bid; NOT unique (a solid may cycle through helpers)
+  asker_id            uuid NOT NULL REFERENCES users(id),        -- = solid.asker (denormalized participant)
+  helper_id           uuid NOT NULL REFERENCES users(id),        -- = bid.bidder, the chosen helper
   opened_at           timestamptz NOT NULL DEFAULT now(),
   grace_until         timestamptz,                          -- set at resolution: resolved_at + 2 days (systemwide)
-  archived_at         timestamptz,                          -- when it became read-only
+  archived_at         timestamptz,                          -- read-only once set (fall-through, or grace window elapsed)
   last_message_at     timestamptz,                          -- inbox sort key
   asker_last_read_at  timestamptz,                          -- unread badges
   helper_last_read_at timestamptz,
@@ -238,8 +240,9 @@ CREATE INDEX conversations_inbox_idx  ON conversations(last_message_at DESC);
 CREATE INDEX messages_thread_idx      ON messages(conversation_id, created_at);
 ```
 
-- **Unlock:** a row is created when the asker chooses a bid (solid → `in_progress`). Open solids have no conversation — reinforcing the unlock rule.
-- **Read-only:** posting is allowed while `archived_at IS NULL AND (grace_until IS NULL OR now() <= grace_until)`. A sweep sets `archived_at` once `grace_until` passes (grace window = **2 days**, systemwide); the API rejects new messages afterward. (Static mockups convey this window in copy since they can't show a timer.)
+- **Unlock:** a row is created when the asker chooses a bid (solid → `in_progress`), anchored to that bid via `bid_id`. Open solids and un-chosen bids have no conversation — reinforcing the unlock rule.
+- **Denormalized, immutably:** `solid_id`, `asker_id`, `helper_id` are copied from the bid at creation and never change (a bid's solid/bidder and a solid's asker are all fixed), so there's no sync risk — they exist only to keep inbox/participant queries join-free.
+- **Read-only:** posting is allowed while `archived_at IS NULL AND (grace_until IS NULL OR now() <= grace_until)`. `archived_at` is set two ways: immediately on **fall-through** (the arrangement is off; the bid becomes `canceled_by_asker`), or by the post-resolve sweep once `grace_until` passes (grace window = **2 days**, systemwide). The API rejects new messages afterward. (Static mockups convey the window in copy since they can't show a timer.)
 - **Inbox:** a user's threads = `conversations WHERE asker_id = me OR helper_id = me`, ordered by `last_message_at`; unread = `last_message_at > my_last_read_at`.
 - Transport is REST (poll for new messages); WebSockets are a later upgrade that doesn't change these tables.
 
