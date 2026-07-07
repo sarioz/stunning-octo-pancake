@@ -7,14 +7,14 @@ The mockups show *what the screens are*; this folder describes *what stands behi
 ## Contents
 
 - **`data-model.md`** — PostgreSQL schema: tables, relationships, enums, indexing, and the search/history query strategy. Written as annotated DDL sketches, not migration-ready SQL.
-- **`api-routes.md`** — *(planned)* RESTful API surface mapped onto the data model and the solid state machine.
+- **`api-routes.md`** — RESTful API surface mapped onto the data model and the solid state machine, using action sub-resources for state transitions. Includes a privacy/field-visibility table and a transition→endpoint matrix.
 
 ## Settled decisions (see the docs for rationale)
 
 - **Backend:** PostgreSQL, with **PostGIS** for geospatial proximity search.
-- **Auth:** self-managed identity (we store users + hashed passwords) with **server-side sessions** (opaque token in an httpOnly cookie), chosen for instant, user-level revocation — a safety requirement for an 18+ app. Expiry/refresh strategy still to be detailed.
+- **Auth:** self-managed identity (we store users + hashed passwords) with **server-side sessions** (opaque token in an httpOnly cookie), chosen for instant, user-level revocation — a safety requirement for an 18+ app. Sliding idle expiry + hard absolute cap, with ID rotation and step-up re-auth on sensitive actions (durations centralized as SQL constants).
 - **Location & privacy:** a user's *precise* home location is **private** (system-only, used for distance matching); others see only a *coarse* public label. A solid's location is independent of the poster's home, defaults from it, is overridable, and nudges (non-blocking) toward a narrower area when broad. Precise solid detail is revealed to the chosen helper only after the solid is `in_progress`.
 
 ## Open questions
 
-Tracked at the bottom of `data-model.md` under "Open questions."
+Tracked at the bottom of `data-model.md` under "Decisions & open questions."

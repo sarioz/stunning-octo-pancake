@@ -76,8 +76,10 @@ CREATE TABLE users (
   home_label         text,                           -- PUBLIC: coarse, e.g. "Greater NYC"
                                                       -- (auto-derived from home_point's coarser parent)
 
-  -- Prerequisites of use (18+ app, no money).
-  date_of_birth      date        NOT NULL,           -- self-reported; 18+ enforced app-side at signup
+  -- Prerequisites of use (18+ app, no money). DOB is validated at signup, then minimized: we keep only
+  -- the birth year (coarse) + proof the 18+ check passed; the exact date is never stored.
+  birth_year         smallint    NOT NULL,           -- coarse; exact DOB discarded after the signup age check
+  adult_verified_at  timestamptz NOT NULL,           -- 18+ confirmed at signup
   no_money_agreed_at timestamptz NOT NULL,           -- non-null = agreed at signup
 
   created_at         timestamptz NOT NULL DEFAULT now(),
@@ -91,7 +93,7 @@ CREATE INDEX users_home_gix ON users USING GIST (home_point);
 Notes:
 - **All location fields are nullable** — the spec makes home location optional. But proximity *search* only works for a user who has supplied `home_point`; the API nudges them to add it when they search.
 - `home_label` is **derived** from the precise point (pick "Midtown East" → we display "Greater NYC"), guaranteeing the public value is genuinely coarser. A user may broaden it further but not make it more precise than the derivation.
-- Age uses a **self-reported date of birth**; the 18+ threshold is enforced in the signup flow (a CHECK can't, since "age ≥ 18" isn't an immutable expression). DOB is **sensitive PII** — never surfaced (public identity stays name + coarse location). Optional stronger verification (ID/selfie) is a plausible later trust feature given the in-person angle.
+- Age gate: signup collects a **self-reported date of birth** and validates 18+ precisely in the app (a CHECK can't, since "age ≥ 18" isn't an immutable expression), then **minimizes** — it persists only `birth_year` + `adult_verified_at` and discards the exact date. Rationale: age only ever increases, so a verified adult never needs re-checking; nothing needs to display a birthdate; and a full DOB is low-entropy, sensitive PII best not retained (hashing it would be pointless — one-way, and ~36k candidates brute-force instantly). Optional stronger verification (ID/selfie) is a plausible later trust feature and would bring its own verified-attribute storage.
 
 ---
 
@@ -143,7 +145,9 @@ CREATE TABLE solids (
   description           text NOT NULL,
   size_hours            numeric(5,2),                 -- optional estimate, person-hours
 
-  -- Location of the FAVOR (not the asker's home). Defaults from asker in the UI, overridable.
+  -- STARTING location of the favor — where the helper shows up to begin (a ride's pickup, not its
+  -- destination); this is the point proximity search measures from. Independent of the asker's home;
+  -- defaults from it in the UI, overridable.
   location_mode         location_mode NOT NULL DEFAULT 'remote',
   location_point        geography(Point, 4326),       -- PRIVATE precise; used for distance; null when remote
   location_label        text,                         -- PUBLIC coarse label shown in feed; null when remote
@@ -183,6 +187,7 @@ State-machine rules the API enforces (not all expressible as static constraints)
 - `resolved` and `withdrawn` are terminal — reject any transition out of them.
 - Setting `chosen_bid_id` ⇒ `status = in_progress`; clearing it (fell through) ⇒ back to `open`, and the released bid becomes **`canceled_by_asker`** (terminal — that bidder can't re-bid; the asker picks a *different* bidder or waits for new ones).
 - **Expiry:** an `open` solid past its `expires_at` is auto-withdrawn by a sweep (`status = withdrawn`, `withdrawn_reason = 'expired'`) — the spec's "deadline passed." Only `open` solids expire this way; an `in_progress` solid is left alone (its parties coordinate timing in chat). Expired solids stay in the owner's history and are removed only from the public feed.
+- **Location = start:** the solid's location is its **starting point** — where the helper must be to begin (a ride's pickup, not the drop-off). It's what proximity search measures against; a destination, if any, lives in `description`/`location_precise_note`, not a second geocoded field.
 - **Privacy:** `location_point` and `location_precise_note` are server-side only. The feed exposes `location_label` (coarse) and a computed distance; precise detail surfaces to the chosen helper after `in_progress`.
 
 ---
@@ -351,7 +356,7 @@ Scaling notes:
 
 Resolved during design:
 - **Scheduling** → optional `expires_at` on a solid (an expiration date; the ask drops from the feed afterward). *[applied]*
-- **Age gating** → self-reported **date of birth** at signup, 18+ enforced app-side; DOB is sensitive PII, never surfaced. Optional ID verification is a possible later trust feature. *[applied]*
+- **Age gating** → signup validates a self-reported **DOB** for 18+, then **minimizes**: persists only `birth_year` + `adult_verified_at`, discarding the exact date (age only increases; nothing displays a DOB; a full birthdate is low-entropy PII, and hashing it is pointless). Optional ID verification is a possible later trust feature. *[applied]*
 - **Safety scaffolding (`reports`/`user_blocks`)** → deferred; not in v1. *[applied]*
 - **Soft delete** → yes, `deactivated_at` on users (deactivated accounts drop from feed/search; hours from solids they helped resolve still count toward the *other* party's history). *[applied]*
 - **Bid `note`** → optional; a bid may have an empty note. *[already nullable]*

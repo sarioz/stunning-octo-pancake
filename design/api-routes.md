@@ -1,0 +1,214 @@
+# API routes
+
+RESTful HTTP API for the Solid app, sitting over the schema in [`data-model.md`](./data-model.md). Written as annotated **sketches** — indicative paths, payloads, and the rule each route enforces, not framework-specific code. Read the data model first; this doc assumes its tables, enums, and state machine.
+
+State transitions use **action sub-resources** (`POST /solids/{id}/resolve`) rather than `PATCH {status}`, because our transitions carry side effects that map 1:1 to the state machine (resolve records hours; choose spawns a conversation; withdraw cascades to bids).
+
+---
+
+## Conventions
+
+- **Base:** `/api/v1`. JSON in/out (`Content-Type: application/json`).
+- **Auth:** cookie session — an opaque `sid` cookie (`HttpOnly; Secure; SameSite=Lax`) backed by the `sessions` table (see the auth design in the data model). No token in the body or URL.
+- **CSRF:** every **mutating** request (`POST`/`PATCH`/`DELETE`) must carry a CSRF token header (`X-CSRF-Token`); safe reads (`GET`) are exempt.
+- **IDs** are uuids; **timestamps** are ISO-8601 UTC strings.
+- **Pagination:** list endpoints are keyset — `?cursor=<opaque>&limit=<n>` (default 20, max 100) — returning `{ items, next_cursor }`. No `OFFSET` (matches the data-model search strategy).
+- **Idempotency:** transition actions are safe to retry — re-issuing a transition already applied returns `409` (see below), never double-applies.
+
+### Status codes
+
+| Code | Used for |
+|------|----------|
+| `200` | successful read / action returning a body |
+| `201` | resource created (signup, post solid, place bid, post message) |
+| `204` | successful action with no body (logout, mark-read) |
+| `400` | malformed / failed validation |
+| `401` | not authenticated (no/expired session) |
+| `403` | authenticated but not allowed (not the owner/participant) |
+| `404` | not found **or** deliberately hidden — see privacy note |
+| `409` | conflict: illegal state transition, duplicate bid, posting to an archived thread |
+
+### Error shape
+
+```json
+{ "error": { "code": "bid_already_exists", "message": "You've already bid on this solid.", "details": {} } }
+```
+
+### `404` vs `403` (existence hiding)
+
+For resources a user shouldn't even know exist (someone else's conversation, a private profile field), prefer **`404`** over `403` so we don't confirm the resource is real. Use `403` only where ownership is already implied (e.g. acting on *your* solid's sub-resource).
+
+---
+
+## Privacy & field visibility
+
+The data model splits private (matching/safety) from public (display) fields. The API enforces that split — **private fields never appear in a response to anyone but their owner (or, for a solid's precise location, the chosen helper):**
+
+| Field | Owner sees | Public / others see | Chosen helper sees |
+|-------|:---------:|:-------------------:|:------------------:|
+| `users.email`, `birth_year` | ✅ | ❌ | ❌ |
+| `users.home_point`, `home_place_name`, `home_granularity` | ✅ | ❌ | ❌ |
+| `users.home_label` (coarse) | ✅ | ✅ | ✅ |
+| `solids.location_point` (start coords) | ✅ | ❌ (only a computed distance\*) | ❌ |
+| `solids.location_label` (coarse start) | ✅ | ✅ | ✅ |
+| `solids.location_precise_note` (start address/buzzer) | ✅ | ❌ | ✅ **when `in_progress`** |
+
+All three location fields describe the favor's **starting point** — where the helper shows up to begin (a ride's pickup, not its destination) — which is what `distance_m` measures from. Feed results expose `location_label` + a server-computed `distance_m`, never raw coordinates. `distance_m` is only present when the viewer has a `home_point`.
+
+> **\* "only a computed distance."** Others never receive a solid's coordinates — only a single scalar the server derives on the backend: `distance_m = ST_Distance(solid.location_point, viewer.home_point)`, rendered as e.g. "~1.5 mi away." This gives **proximity, not position**: it's the distance from the viewer's *own* `home_point` (the one location they already know), so it places the solid *somewhere on a circle* around them — it can't be inverted back into coordinates. Paired with the coarse `location_label` others do see ("Midtown East"), it's enough to browse and judge relevance without the system ever handing out the precise spot. Absent a viewer `home_point`, there's nothing to compute against, so `distance_m` is omitted and the feed nudges them to set a home location.
+
+### Step-up re-authentication
+
+Endpoints marked **🔒 step-up** require a recent `POST /auth/reauth` (password re-entered) even within a valid session: change password, change email, delete account.
+
+---
+
+## Auth & session
+
+### `POST /auth/signup` → `201`
+Body: `name`, `email`, `password`, `date_of_birth`, `agree_18` (must be true), `agree_no_money` (must be true); optional `linkedin_url`, `home` (place → `home_point`/`home_place_name`/`home_granularity`, server derives `home_label`).
+Rules: reject if `date_of_birth` implies age < 18 (`400`); **the exact date is then discarded — only `birth_year` + `adult_verified_at` are persisted** (see data model). Both agreements required; unique `email` (`409`). Creates the user, sends verification email, opens a session (sets `sid`).
+
+### `POST /auth/login` → `200`
+Body: `email`, `password`, `remember_me` (bool → `sessions.persistent`).
+Rules: verify hash; on success create a session (id rotated fresh — no fixation), set `sid`; `expires_at = now() + const_session_idle_remember()|_default()`, `absolute_expires_at` from the column default. Invalid credentials → `401` (generic message).
+
+### `POST /auth/logout` → `204`
+Deletes the current session row (instant revocation).
+
+### `POST /auth/logout-all` → `204`
+Deletes all of the user's sessions (`WHERE user_id = me`).
+
+### `POST /auth/reauth` → `200`
+Body: `password`. Marks the current session step-up-verified for a short window; gate for 🔒 endpoints.
+
+### `GET /me` → `200`
+The authenticated user's **full** record (private view): profile + `email`/`birth_year`/home fields + history stats. `401` if unauthenticated.
+
+---
+
+## Users & profile
+
+### `GET /users/{id}` → `200`
+**Public** profile only: `name`, `home_label`, `linkedin_url`, and history stats (completed count/hours, resolved-as-asker count/hours, live open/in_progress counts — from the data-model derived queries). Never `email`/`birth_year`/precise location. Deactivated users → `404`.
+
+### `PATCH /me` → `200`
+Update `name`, `linkedin_url`, and/or `home` (send a place; server re-derives `home_label`, stores private point). Partial.
+
+### `PATCH /me/password` → `200` · 🔒 step-up
+Body: `new_password`. Rotates the current session id and **revokes the user's other sessions** (`WHERE user_id = me AND id <> current`).
+
+### `PATCH /me/email` → `200` · 🔒 step-up
+Body: `new_email`. Sets email unverified, triggers re-verification. Unique check → `409`.
+
+### `DELETE /me` → `204` · 🔒 step-up
+Soft-delete: set `deactivated_at`, revoke all sessions. User drops from feed/search; hours they contributed still count toward the *other* party's history (per data-model decision).
+
+---
+
+## Solids (asks)
+
+### `GET /solids` → `200` — feed / search
+Query: `radius_m`, `max_hours`, `include_remote` (default true), `cursor`, `limit`.
+Runs the data-model proximity+size query against `open`, non-expired solids (`expires_at IS NULL OR expires_at > now()`); distance measured from the caller's private `home_point`. Each item: `id`, `description`, `size_hours`, `location_label`, `location_mode`, `distance_m?`, `expires_at`, asker's public identity. If the caller has no `home_point`, in-person distance filtering is disabled and the response flags a nudge to set a home location. (Later: excludes blocked users.)
+
+### `POST /solids` → `201`
+Body: `description`, optional `size_hours`, `location_mode` (`remote`|`preferred`|`required`), place fields when not remote (server sets `location_point`/`location_label`/`location_granularity`), optional `location_precise_note`, optional `expires_at`. The location is the favor's **starting point** (where the helper begins — a ride's pickup, not its destination), which is what proximity search matches on; a destination goes in `description`. Enforces the data-model `loc_shape` rule. Owner = caller. Starts `open`.
+
+### `GET /solids/{id}` → `200`
+Full detail. **Privacy-aware:** `location_precise_note` and raw coordinates are included only for the asker, or the chosen helper once the solid is `in_progress`; everyone else gets `location_label` (+ `distance_m` if applicable).
+
+### `PATCH /solids/{id}` → `200`
+Asker-only. Edit `description`/`size_hours`/location/`expires_at` while `open` (`403` if not owner; `409` if not `open`).
+
+### `POST /solids/{id}/withdraw` → `200` — **transition**
+Asker-only. `open`|`in_progress` → `withdrawn` (`withdrawn_reason = 'asker'`). Cascade: every non-terminal bid → `ask_withdrawn`; any open conversation is archived. `409` if already terminal.
+
+### `POST /solids/{id}/reopen` → `200` — **transition** (fall-through)
+Asker-only. `in_progress` → `open`. The chosen bid → `canceled_by_asker`, `chosen_bid_id` cleared; its conversation is archived (read-only). Other never-chosen bids stay `pending` and pickable. `409` unless currently `in_progress`.
+
+### `POST /solids/{id}/resolve` → `200` — **transition** (happy path)
+Asker-only. Body: `actual_hours` (required — set immediately before resolving). `in_progress` → `resolved`. The chosen bid → `fulfilled`; every other still-`pending` bid → `ask_resolved_by_another`; the conversation's `grace_until = resolved_at + const_conversation_grace()`. `409` unless `in_progress`; `400` if `actual_hours` missing.
+
+### `GET /solids/{id}/bids` → `200`
+Asker-only list of bids on their solid (each with bidder public identity, `note`, `status`). `403` otherwise.
+
+### `GET /me/solids` → `200`
+The caller's own asks, grouped/filterable by `status` — the **"Asks I posted"** section of the "My solids" dashboard, shown *first*, above the bids section from `GET /me/bids`.
+
+---
+
+## Bids
+
+### `POST /solids/{id}/bids` → `201`
+Place a bid. Body: optional `note`. Rules: solid must be `open` (`409`); caller ≠ asker (`403`); no existing `(solid, bidder)` row (`409 bid_already_exists`) — this also blocks re-bidding after any terminal state. Starts `pending`.
+
+### `POST /bids/{id}/choose` → `200` — **transition**
+Asker-only (owner of the bid's solid). Solid `open` → `in_progress`; this bid → `chosen`, `solids.chosen_bid_id` set; **creates the `conversations` row** anchored to `bid_id` (unlock). `409` if the solid isn't `open`.
+
+### `POST /bids/{id}/withdraw` → `200` — **transition**
+Bidder-only (owner of the bid). `pending`|`chosen` → `withdrawn_by_bidder`, `ended_at` set. If it was the chosen bid, the solid falls back to `open` and the conversation is archived. `409` if already terminal.
+
+### `GET /me/bids` → `200`
+Bids the caller has placed, with derived status and the solid's public summary — the **"Solids I'm helping with"** section of the "My solids" dashboard, shown *below* the asks from `GET /me/solids`.
+
+---
+
+## Conversations & messages
+
+Threads exist only once a bid is chosen (solid `in_progress`) — the unlock rule. Anchored to the chosen bid; a solid that cycles through helpers has one thread per stint.
+
+### `GET /conversations` → `200` — inbox
+The caller's threads (`asker_id = me OR helper_id = me`), sorted by `last_message_at` desc, keyset-paged. Each: other participant's public identity, solid summary, `last_message_at`, `unread` (`last_message_at > my_last_read_at`), and a `read_only` flag (archived / past grace). Groups: active vs recently-resolved.
+
+### `GET /conversations/{id}` → `200`
+Participant-only (`404` otherwise). Thread metadata + messages (keyset-paged, oldest→newest or reverse). Includes `writable` (`archived_at IS NULL AND now() <= grace_until`).
+
+### `POST /conversations/{id}/messages` → `201`
+Participant-only. Body: `body` (non-empty). Allowed only while `writable`; posting to an archived/expired-grace thread → `409 conversation_read_only`. Updates `last_message_at`.
+
+### `POST /conversations/{id}/read` → `204`
+Advances the caller's `asker_last_read_at`/`helper_last_read_at` to now (clears unread).
+
+---
+
+## Places (geocoding support)
+
+### `GET /places/search?q=` → `200`
+Autocomplete for location entry (profile home + solid location). Returns candidates: `{ label, point, granularity }`. Powers the private-point / derived-coarse-`home_label` split and the non-blocking "this area is broad — want to narrow it?" nudge (when `granularity` is coarser than `neighborhood`). Thin proxy over an external geocoder; no data stored here.
+
+---
+
+## State-transition → endpoint matrix
+
+Every state-machine transition, its route, and its side effects — including creation (`∅ → …`, i.e. no prior state) and the conversation's message-posting self-loop, listed for completeness (that self-loop is activity *within* the `active` state, not a state change). (Cross-check: each transition appears exactly once.)
+
+| Entity | Transition | Endpoint | Side effects |
+|--------|-----------|----------|--------------|
+| solid | `∅ → open` (created) | `POST /solids` | new ask; starts `open` |
+| solid | `open → in_progress` | `POST /bids/{id}/choose` | bid → `chosen`; set `chosen_bid_id`; create conversation |
+| solid | `in_progress → open` (fall-through) | `POST /solids/{id}/reopen` | chosen bid → `canceled_by_asker`; clear `chosen_bid_id`; archive conversation |
+| solid | `in_progress → open` (bidder bails) | `POST /bids/{id}/withdraw` | bid → `withdrawn_by_bidder`; clear `chosen_bid_id`; archive conversation |
+| solid | `in_progress → resolved` | `POST /solids/{id}/resolve` | record `actual_hours`; chosen bid → `fulfilled`; other pending → `ask_resolved_by_another`; set `grace_until` |
+| solid | `open`/`in_progress → withdrawn` | `POST /solids/{id}/withdraw` | `withdrawn_reason='asker'`; non-terminal bids → `ask_withdrawn`; archive conversation |
+| solid | `open → withdrawn` (expiry) | *sweep job (no endpoint)* | `withdrawn_reason='expired'` past `expires_at` |
+| bid | `∅ → pending` (created) | `POST /solids/{id}/bids` | new bid; starts `pending` |
+| bid | `pending → chosen` | `POST /bids/{id}/choose` | (drives solid → `in_progress`) |
+| bid | `pending/chosen → withdrawn_by_bidder` | `POST /bids/{id}/withdraw` | `ended_at`; if it was chosen, solid → `open` |
+| bid | `chosen → canceled_by_asker` | `POST /solids/{id}/reopen` | `ended_at` |
+| bid | `chosen → fulfilled` | `POST /solids/{id}/resolve` | happy-path terminal |
+| bid | `pending/chosen → ask_withdrawn` | `POST /solids/{id}/withdraw` | cascade: every non-terminal bid on the solid |
+| bid | `pending → ask_resolved_by_another` | `POST /solids/{id}/resolve` | cascade to the non-chosen pending bids |
+| conversation | `∅ → active` (created) | `POST /bids/{id}/choose` | born active; anchored to `bid_id` |
+| conversation | `active → active` (message posted) | `POST /conversations/{id}/messages` | append `messages` row; bump `last_message_at` |
+| conversation | `active → archived` | reopen / withdraw / resolve-grace sweep | `archived_at` set → read-only |
+
+---
+
+## Deferred / out of scope (this cut)
+
+Consistent with the data-model deferrals:
+- **Notifications** ("you'll be notified when chosen") — no endpoint yet; needs a delivery channel decision.
+- **Safety** — `reports` / `user_blocks` endpoints; block-aware filtering in feed/search/bidding.
+- **Realtime** — messaging is REST-poll now; WebSocket/SSE push is a later transport that doesn't change these routes.
+- **Email verification flow** endpoints (verify link/token) — assumed, not detailed here.
