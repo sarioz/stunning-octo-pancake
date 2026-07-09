@@ -76,6 +76,31 @@ class MySolidsTests(TestCase):
         self.assertNotContains(resp, "Fix my bike")
 
 
+class SignupTests(TestCase):
+    def test_signup_saves_home_and_linkedin(self):
+        self.client.post(
+            reverse("signup"),
+            {
+                "name": "New User",
+                "email": "new@example.com",
+                "password": "brave-otter-92",
+                "date_of_birth": "1990-05-01",
+                "home_label": "The Greater New York Area",
+                "linkedin_url": "https://linkedin.com/in/new",
+                "agree_18": "on",
+                "agree_no_money": "on",
+            },
+        )
+        user = User.objects.get(email="new@example.com")
+        self.assertEqual(user.home_label, "The Greater New York Area")
+        self.assertEqual(user.linkedin_url, "https://linkedin.com/in/new")
+        self.assertEqual(user.birth_year, 1990)
+
+    def test_signup_shows_visibility_notice(self):
+        resp = self.client.get(reverse("signup"))
+        self.assertContains(resp, "Shown to all signed-in members")
+
+
 class ProfileTests(TestCase):
     """Public profile: derived history stats, visible to signed-in members, no private data."""
 

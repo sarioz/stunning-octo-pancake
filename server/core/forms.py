@@ -16,7 +16,17 @@ class SignupForm(forms.Form):
         widget=forms.DateInput(attrs={"type": "date"}),
         help_text="You must be 18 or older. We keep only your birth year.",
     )
-    linkedin_url = forms.URLField(required=False)
+    home_label = forms.CharField(
+        max_length=200,
+        required=False,
+        label="Home area",
+        help_text="Optional, e.g. “The Greater New York Area.” Shown to all signed-in members.",
+    )
+    linkedin_url = forms.URLField(
+        required=False,
+        label="LinkedIn URL",
+        help_text="Optional. Shown to all signed-in members.",
+    )
     agree_18 = forms.BooleanField(required=True, label="I confirm I am 18 or older.")
     agree_no_money = forms.BooleanField(
         required=True, label="I understand no money changes hands on Solid."
@@ -51,6 +61,7 @@ class SignupForm(forms.Form):
             birth_year=data["date_of_birth"].year,
             adult_verified_at=timezone.now(),
             no_money_agreed_at=timezone.now(),
+            home_label=data.get("home_label") or None,
             linkedin_url=data.get("linkedin_url") or None,
         )
 
