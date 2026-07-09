@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 
 from django.contrib.auth.models import (
     AbstractBaseUser,
@@ -7,6 +8,13 @@ from django.contrib.auth.models import (
 )
 from django.contrib.gis.db import models
 from django.utils import timezone
+
+# Policy constant (mirrors const_solid_default_expiry in design/data-model.md).
+SOLID_DEFAULT_EXPIRY_DAYS = 30
+
+
+def default_solid_expiry():
+    return timezone.now() + timedelta(days=SOLID_DEFAULT_EXPIRY_DAYS)
 
 
 class PlaceGranularity(models.TextChoices):
@@ -114,7 +122,7 @@ class Solid(models.Model):
     )
     location_precise_note = models.TextField(null=True, blank=True)  # PRIVATE
 
-    expires_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(default=default_solid_expiry, null=True, blank=True)
     status = models.CharField(max_length=12, choices=SolidStatus, default=SolidStatus.OPEN)
     actual_hours = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
 

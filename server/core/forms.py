@@ -1,10 +1,10 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
 
-from .models import Solid, User
+from .models import SOLID_DEFAULT_EXPIRY_DAYS, Solid, User
 
 
 class SignupForm(forms.Form):
@@ -54,11 +54,40 @@ class SignupForm(forms.Form):
         )
 
 
+EXPIRY_PRESET_DAYS = [7, 14, SOLID_DEFAULT_EXPIRY_DAYS, 60, 90]
+
+
+def _expiry_label(days):
+    if days == 7:
+        return "1 week"
+    if days == 14:
+        return "2 weeks"
+    return f"{days} days"
+
+
+def _expiry_choices():
+    return [(str(d), _expiry_label(d)) for d in sorted(set(EXPIRY_PRESET_DAYS))]
+
+
 class SolidForm(forms.ModelForm):
+    expires_in_days = forms.TypedChoiceField(
+        choices=_expiry_choices(),
+        coerce=int,
+        initial=str(SOLID_DEFAULT_EXPIRY_DAYS),
+        label="Expires",
+        help_text="Open asks auto-close after this so the feed stays fresh. You can extend anytime.",
+    )
+
     class Meta:
         model = Solid
-        fields = ["description", "size_hours", "location_mode", "location_label", "expires_at"]
+        fields = ["description", "size_hours", "location_mode", "location_label"]
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
-            "expires_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
         }
+
+    def save(self, commit=True):
+        solid = super().save(commit=False)
+        solid.expires_at = timezone.now() + timedelta(days=self.cleaned_data["expires_in_days"])
+        if commit:
+            solid.save()
+        return solid

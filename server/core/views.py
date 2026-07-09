@@ -1,6 +1,9 @@
+from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.db.models import Q
 from django.shortcuts import redirect, render
+from django.utils import timezone
 
 from .forms import SignupForm, SolidForm
 from .models import Solid
@@ -26,7 +29,12 @@ def signup(request):
 
 @login_required
 def feed(request):
-    solids = Solid.objects.filter(status="open").select_related("asker")
+    now = timezone.now()
+    solids = (
+        Solid.objects.filter(status="open")
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+        .select_related("asker")
+    )
     return render(request, "feed.html", {"solids": solids})
 
 
@@ -38,6 +46,10 @@ def new_solid(request):
             solid = form.save(commit=False)
             solid.asker = request.user
             solid.save()
+            messages.success(
+                request,
+                f"Your ask is live — it stays open until {solid.expires_at:%b %-d, %Y}.",
+            )
             return redirect("feed")
     else:
         form = SolidForm()

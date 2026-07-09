@@ -49,9 +49,10 @@ CREATE FUNCTION const_session_idle_remember()  RETURNS interval IMMUTABLE LANGUA
 CREATE FUNCTION const_session_idle_default()   RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '12 hours' $$;  -- idle window, otherwise
 CREATE FUNCTION const_session_renew_throttle() RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '1 hour'   $$;  -- min gap between sliding renewal writes
 CREATE FUNCTION const_conversation_grace()     RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '2 days'   $$;  -- post-resolve read-only grace
+CREATE FUNCTION const_solid_default_expiry()   RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '30 days'  $$;  -- default ask lifetime
 ```
 
-Referenced by `sessions` (idle/absolute expiry, renewal throttle) and `conversations.grace_until`.
+Referenced by `sessions` (idle/absolute expiry, renewal throttle), `conversations.grace_until`, and `solids.expires_at` (default lifetime).
 
 ---
 
@@ -154,7 +155,7 @@ CREATE TABLE solids (
   location_granularity  place_granularity,
   location_precise_note text,                         -- PRIVATE: address/buzzer; revealed to chosen helper only
 
-  expires_at            timestamptz,                  -- optional expiration; ask drops from the feed after this
+  expires_at            timestamptz DEFAULT (now() + const_solid_default_expiry()),  -- default lifetime; ask drops from feed after this
 
   status                solid_status NOT NULL DEFAULT 'open',
   chosen_bid_id         uuid REFERENCES bids(id),     -- set when in_progress (nullable FK, added after bids)
@@ -355,7 +356,7 @@ Scaling notes:
 ## Decisions & open questions
 
 Resolved during design:
-- **Scheduling** → optional `expires_at` on a solid (an expiration date; the ask drops from the feed afterward). *[applied]*
+- **Scheduling** → `expires_at` on a solid **defaults** to `const_solid_default_expiry()` from creation, overridable; the ask drops from the feed afterward. UI is date-granularity (no time-of-day). *[applied]*
 - **Age gating** → signup validates a self-reported **DOB** for 18+, then **minimizes**: persists only `birth_year` + `adult_verified_at`, discarding the exact date (age only increases; nothing displays a DOB; a full birthdate is low-entropy PII, and hashing it is pointless). Optional ID verification is a possible later trust feature. *[applied]*
 - **Safety scaffolding (`reports`/`user_blocks`)** → deferred; not in v1. *[applied]*
 - **Launch gating** → the initial release is **invite-only**, which justifies deferring `reports`/`user_blocks` (a vouched-for member base is a soft safety layer). This adds a future signup requirement — an `invites` table and an `invite_code` on `POST /auth/signup` — to be designed when auth is built (not in this cut). *[noted]*
