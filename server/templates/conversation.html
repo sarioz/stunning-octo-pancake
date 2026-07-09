@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{{ other.name }} · Messages{% endblock %}
+{% block content %}
+<p><a class="muted" href="{% url 'inbox' %}">← Messages</a></p>
+
+<div class="card">
+  <div class="row spread">
+    <h1>{{ other.name }}</h1>
+    <span class="pill {{ convo.solid.status_pill }}">{{ convo.solid.get_status_display }}</span>
+  </div>
+  <p class="muted">Re: <a href="{% url 'solid_detail' convo.solid.id %}">{{ convo.solid.description|truncatechars:80 }}</a></p>
+</div>
+
+<div class="thread" id="thread"
+     data-feed-url="{% url 'messages_feed' convo.id %}"
+     data-cursor="{{ cursor }}">
+{% for m in thread_messages %}
+<div class="msg {% if m.sender_id == request.user.id %}me{% else %}them{% endif %}" data-id="{{ m.id }}">
+  <div class="who">{{ m.sender.name }} · {{ m.created_at|date:"M j, H:i" }}</div>
+  <div>{{ m.body }}</div>
+</div>
+{% endfor %}
+</div>
+<p class="muted small" id="thread-empty"{% if thread_messages %} hidden{% endif %}>No messages yet. Say hi and arrange the details.</p>
+
+<div id="composer">
+{% if writable %}
+<form method="post" action="{% url 'post_message' convo.id %}" id="msg-form">{% csrf_token %}
+  <textarea name="body" rows="3" required placeholder="Write a message…"></textarea>
+  <button class="btn" type="submit">Send</button>
+</form>
+{% else %}
+<p class="muted">This conversation is read-only.</p>
+{% endif %}
+</div>
+
+<script>
+(function () {
+  const thread = document.getElementById("thread");
+  const empty = document.getElementById("thread-empty");
+  const composer = document.getElementById("composer");
+  const form = document.getElementById("msg-form");
+  const feedUrl = thread.dataset.feedUrl;
+  let cursor = thread.dataset.cursor || "";
+  let polling = false;
+
+  const seen = new Set(
+    Array.from(thread.querySelectorAll(".msg")).map(el => el.dataset.id)
+  );
+
+  function addMessage(m) {
+    const div = document.createElement("div");
+    div.className = "msg " + (m.mine ? "me" : "them");
+    div.dataset.id = m.id;
+    const who = document.createElement("div");
+    who.className = "who";
+    who.textContent = m.sender + " · " + m.display_time;
+    const body = document.createElement("div");
+    body.textContent = m.body;               // textContent: never inject HTML
+    div.appendChild(who);
+    div.appendChild(body);
+    thread.appendChild(div);
+  }
+
+  function ingest(list) {
+    let added = false;
+    for (const m of list) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      addMessage(m);
+      cursor = m.created_at;
+      added = true;
+    }
+    if (added) {
+      if (empty) empty.hidden = true;
+      window.scrollTo(0, document.body.scrollHeight);
+    }
+  }
+
+  function lockReadOnly() {
+    if (composer) composer.innerHTML = '<p class="muted">This conversation is read-only.</p>';
+  }
+
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    try {
+      const url = feedUrl + (cursor ? "?after=" + encodeURIComponent(cursor) : "");
+      const resp = await fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" } });
+      if (resp.ok) {
+        const data = await resp.json();
+        ingest(data.messages);
+        if (data.writable === false && form) lockReadOnly();
+      }
+    } catch (e) {
+      /* transient network error; next tick retries */
+    } finally {
+      polling = false;
+    }
+  }
+
+  if (form) {
+    const token = form.querySelector("[name=csrfmiddlewaretoken]").value;
+    const input = form.querySelector("textarea");
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const body = input.value.trim();
+      if (!body) return;
+      const fd = new FormData();
+      fd.append("body", body);
+      fd.append("csrfmiddlewaretoken", token);
+      try {
+        const resp = await fetch(form.action, {
+          method: "POST",
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+          body: fd,
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          ingest([data.message]);
+          input.value = "";
+          input.focus();
+        } else if (resp.status === 409) {
+          lockReadOnly();
+        }
+      } catch (e) {
+        /* leave the text in place so the user can retry */
+      }
+    });
+  }
+
+  setInterval(poll, 4000);
+})();
+</script>
+{% endblock %}

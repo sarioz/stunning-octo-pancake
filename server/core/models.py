@@ -136,6 +136,11 @@ class Solid(models.Model):
     class Meta:
         ordering = ["-created_at"]
 
+    @property
+    def status_pill(self):
+        # CSS pill modifier for this status (the in_progress value maps to `.pill.progress`).
+        return "progress" if self.status == SolidStatus.IN_PROGRESS else self.status
+
     def __str__(self):
         return self.description[:60]
 
@@ -173,3 +178,69 @@ class Bid(models.Model):
 
     def __str__(self):
         return f"{self.bidder.name} → {self.solid.description[:40]} ({self.status})"
+
+
+class Conversation(models.Model):
+    """One thread per chosen bid (the messaging unlock rule). Participants are the asker
+    and the chosen helper. solid/asker/helper are denormalized from the bid at creation
+    and never change, so inbox/participant checks stay join-free."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    bid = models.OneToOneField(Bid, on_delete=models.PROTECT, related_name="conversation")
+    solid = models.ForeignKey(Solid, on_delete=models.CASCADE, related_name="conversations")
+    asker = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="conversations_as_asker"
+    )
+    helper = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="conversations_as_helper"
+    )
+
+    opened_at = models.DateTimeField(default=timezone.now)
+    grace_until = models.DateTimeField(null=True, blank=True)  # set at resolution
+    archived_at = models.DateTimeField(null=True, blank=True)  # read-only once set
+    last_message_at = models.DateTimeField(null=True, blank=True)  # inbox sort key
+    asker_last_read_at = models.DateTimeField(null=True, blank=True)
+    helper_last_read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-last_message_at"]
+
+    def is_participant(self, user):
+        return user.id in (self.asker_id, self.helper_id)
+
+    def other_party(self, user):
+        return self.helper if user.id == self.asker_id else self.asker
+
+    def is_writable(self):
+        # Mirrors the data-model rule: writable while not archived and within grace (if set).
+        if self.archived_at is not None:
+            return False
+        return self.grace_until is None or timezone.now() <= self.grace_until
+
+    def unread_for(self, user):
+        if not self.last_message_at:
+            return False
+        last_read = (
+            self.asker_last_read_at if user.id == self.asker_id else self.helper_last_read_at
+        )
+        return last_read is None or self.last_message_at > last_read
+
+    def __str__(self):
+        return f"{self.asker.name} ↔ {self.helper.name}"
+
+
+class Message(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name="messages"
+    )
+    sender = models.ForeignKey(User, on_delete=models.PROTECT, related_name="messages_sent")
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.sender.name}: {self.body[:40]}"

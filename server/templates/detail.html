@@ -6,7 +6,7 @@
 <div class="card">
   <div class="row spread">
     <h1>{{ solid.description }}</h1>
-    <span class="pill {{ solid.status }}">{{ solid.get_status_display }}</span>
+    <span class="pill {{ solid.status_pill }}">{{ solid.get_status_display }}</span>
   </div>
   <div class="meta">
     <span>👤 {{ solid.asker.name }}</span>
@@ -15,6 +15,10 @@
     {% if solid.expires_at %}<span class="pill tag">⏳ until {{ solid.expires_at|date:"M j" }}</span>{% endif %}
   </div>
 </div>
+
+{% if conversation %}
+  <p><a class="btn" href="{% url 'conversation' conversation.id %}">💬 Open conversation</a></p>
+{% endif %}
 
 {% if is_asker %}
   <h2>Bids</h2>

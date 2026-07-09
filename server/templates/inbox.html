@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Messages · Solid{% endblock %}
+{% block content %}
+<h1>Messages</h1>
+{% for row in threads %}
+<a class="card" href="{% url 'conversation' row.convo.id %}">
+  <div class="row spread">
+    <h3>👤 {{ row.other.name }}{% if row.unread %} <span class="pill tag">new</span>{% endif %}</h3>
+    {% if row.convo.last_message_at %}<span class="muted">{{ row.convo.last_message_at|date:"M j, H:i" }}</span>{% endif %}
+  </div>
+  <p class="muted">Re: {{ row.convo.solid.description|truncatechars:70 }}</p>
+</a>
+{% empty %}
+<p class="muted">No conversations yet. They open when an asker chooses your bid — or when you choose someone for your own ask.</p>
+{% endfor %}
+{% endblock %}

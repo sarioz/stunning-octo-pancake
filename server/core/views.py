@@ -2,14 +2,15 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import Q
-from django.http import HttpResponseForbidden
+from django.db.models import F, Q
+from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
 from .forms import BidForm, SignupForm, SolidForm
-from .models import Bid, BidStatus, Solid, SolidStatus
+from .models import Bid, BidStatus, Conversation, Message, Solid, SolidStatus
 
 
 def landing(request):
@@ -74,6 +75,12 @@ def solid_detail(request, solid_id):
             my_bid is None and solid.status == SolidStatus.OPEN
         )
         context["bid_form"] = BidForm()
+
+    # Surface the conversation to its participants once a bid is chosen.
+    if solid.chosen_bid_id:
+        convo = Conversation.objects.filter(bid_id=solid.chosen_bid_id).first()
+        if convo and convo.is_participant(request.user):
+            context["conversation"] = convo
     return render(request, "detail.html", context)
 
 
@@ -124,5 +131,133 @@ def choose_bid(request, bid_id):
         solid.status = SolidStatus.IN_PROGRESS
         solid.chosen_bid = bid
         solid.save(update_fields=["status", "chosen_bid", "updated_at"])
+        # Messaging unlocks here: one thread per chosen bid (participants denormalized).
+        Conversation.objects.create(
+            bid=bid, solid=solid, asker=solid.asker, helper=bid.bidder
+        )
     messages.success(request, f"You chose {bid.bidder.name}. Time to arrange the details.")
     return redirect("solid_detail", solid_id=solid.id)
+
+
+@login_required
+def inbox(request):
+    convos = (
+        Conversation.objects.filter(Q(asker=request.user) | Q(helper=request.user))
+        .select_related("solid", "asker", "helper")
+        .order_by(F("last_message_at").desc(nulls_last=True))
+    )
+    threads = [
+        {
+            "convo": c,
+            "other": c.other_party(request.user),
+            "unread": c.unread_for(request.user),
+        }
+        for c in convos
+    ]
+    return render(request, "inbox.html", {"threads": threads})
+
+
+def _read_field(convo, user):
+    return "asker_last_read_at" if user.id == convo.asker_id else "helper_last_read_at"
+
+
+def _serialize_message(message, user):
+    return {
+        "id": str(message.id),
+        "sender": message.sender.name,
+        "mine": message.sender_id == user.id,
+        "body": message.body,
+        "created_at": message.created_at.isoformat(),  # cursor for the next poll
+        "display_time": timezone.localtime(message.created_at).strftime("%b %-d, %H:%M"),
+    }
+
+
+@login_required
+def conversation_detail(request, conversation_id):
+    convo = get_object_or_404(
+        Conversation.objects.select_related("solid", "asker", "helper"), pk=conversation_id
+    )
+    if not convo.is_participant(request.user):
+        raise Http404  # don't leak existence to non-participants
+    thread_messages = list(convo.messages.select_related("sender").all())
+
+    # Advance this participant's read marker (server-rendered stand-in for POST /read).
+    Conversation.objects.filter(pk=convo.id).update(
+        **{_read_field(convo, request.user): timezone.now()}
+    )
+
+    cursor = thread_messages[-1].created_at.isoformat() if thread_messages else ""
+    return render(
+        request,
+        "conversation.html",
+        {
+            "convo": convo,
+            "other": convo.other_party(request.user),
+            "thread_messages": thread_messages,
+            "writable": convo.is_writable(),
+            "cursor": cursor,
+        },
+    )
+
+
+@login_required
+def messages_feed(request, conversation_id):
+    """JSON of messages newer than ?after=<iso>. Polled by the thread page for live updates."""
+    convo = get_object_or_404(
+        Conversation.objects.select_related("asker", "helper"), pk=conversation_id
+    )
+    if not convo.is_participant(request.user):
+        raise Http404
+
+    qs = convo.messages.select_related("sender").all()
+    after = request.GET.get("after")
+    if after:
+        dt = parse_datetime(after)
+        if dt is not None:
+            qs = qs.filter(created_at__gt=dt)
+    new_messages = list(qs)
+
+    # Seeing new messages advances the reader's marker; skip the write when nothing is new.
+    if new_messages:
+        Conversation.objects.filter(pk=convo.id).update(
+            **{_read_field(convo, request.user): timezone.now()}
+        )
+    return JsonResponse(
+        {
+            "messages": [_serialize_message(m, request.user) for m in new_messages],
+            "writable": convo.is_writable(),
+        }
+    )
+
+
+@login_required
+@require_POST
+def post_message(request, conversation_id):
+    convo = get_object_or_404(Conversation, pk=conversation_id)
+    wants_json = request.headers.get("x-requested-with") == "XMLHttpRequest"
+
+    if not convo.is_participant(request.user):
+        raise Http404
+    if not convo.is_writable():
+        if wants_json:
+            return JsonResponse({"error": "read_only"}, status=409)
+        messages.error(request, "This conversation is read-only.")
+        return redirect("conversation", conversation_id=convo.id)
+
+    body = request.POST.get("body", "").strip()
+    if not body:
+        if wants_json:
+            return JsonResponse({"error": "empty"}, status=400)
+        messages.error(request, "Message can't be empty.")
+        return redirect("conversation", conversation_id=convo.id)
+
+    now = timezone.now()
+    with transaction.atomic():
+        message = Message.objects.create(conversation=convo, sender=request.user, body=body)
+        # Bump the inbox sort key; the sender has by definition read up to their own message.
+        Conversation.objects.filter(pk=convo.id).update(
+            last_message_at=now, **{_read_field(convo, request.user): now}
+        )
+    if wants_json:
+        return JsonResponse({"message": _serialize_message(message, request.user)})
+    return redirect("conversation", conversation_id=convo.id)

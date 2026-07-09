@@ -66,6 +66,8 @@ h2 { font-size: 20px; letter-spacing: -.3px; margin: 28px 0 12px; }
   margin-bottom: 16px;
 }
 .card h3 { margin: 0 0 6px; font-size: 17px; }
+a.card { display: block; text-decoration: none; color: inherit; }
+a.card:hover { border-color: var(--accent); }
 .row { display: flex; gap: 12px; align-items: center; }
 .spread { justify-content: space-between; }
 .muted { color: var(--muted); font-size: 14px; }
