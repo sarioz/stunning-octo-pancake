@@ -5,7 +5,7 @@
 {% for row in threads %}
 <a class="card" href="{% url 'conversation' row.convo.id %}">
   <div class="row spread">
-    <h3>👤 {{ row.other.name }}{% if row.unread %} <span class="pill tag">new</span>{% endif %}</h3>
+    <h3 class="row" style="gap:9px;">{% include "_avatar.html" with user=row.other %} {{ row.other.name }}{% if row.unread %} <span class="pill tag">new</span>{% endif %}</h3>
     {% if row.convo.last_message_at %}<span class="muted">{{ row.convo.last_message_at|date:"M j, H:i" }}</span>{% endif %}
   </div>
   <p class="muted">Re: {{ row.convo.solid.description|truncatechars:70 }}</p>

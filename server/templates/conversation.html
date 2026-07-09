@@ -5,7 +5,7 @@
 
 <div class="card">
   <div class="row spread">
-    <h1>{{ other.name }}</h1>
+    <h1 class="row" style="gap:10px;">{% include "_avatar.html" with user=other %} {{ other.name }}</h1>
     <span class="pill {{ convo.solid.status_pill }}">{{ convo.solid.get_status_display }}</span>
   </div>
   <p class="muted">Re: <a href="{% url 'solid_detail' convo.solid.id %}">{{ convo.solid.description|truncatechars:80 }}</a></p>

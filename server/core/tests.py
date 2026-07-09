@@ -17,6 +17,22 @@ def make_user(email, name, **extra):
     )
 
 
+class UserInitialsTests(TestCase):
+    def test_initials(self):
+        cases = {"Jordan Rivera": "JR", "Mara": "M", "ada b c lovelace": "AL"}
+        for name, expected in cases.items():
+            self.assertEqual(make_user(name + "@x.com", name).initials, expected)
+
+
+class AvatarRenderTests(TestCase):
+    def test_topbar_avatar_shows_initials(self):
+        make_user("jordan@example.com", "Jordan Rivera")
+        self.client.login(email="jordan@example.com", password="pw-jordan@example.com")
+        resp = self.client.get(reverse("feed"))
+        self.assertContains(resp, 'class="avatar"')
+        self.assertContains(resp, ">JR<")
+
+
 class BidChooseFlowTests(TestCase):
     """The bid → choose slice: placing a bid, its guards, and the asker choosing one."""
 

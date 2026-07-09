@@ -12,7 +12,7 @@
     <span class="pill open">open</span>
   </div>
   <div class="meta">
-    <span>👤 {{ s.asker.name }}</span>
+    <span class="row" style="gap:7px;">{% include "_avatar.html" with user=s.asker %} {{ s.asker.name }}</span>
     {% if s.size_hours %}<span class="pill tag">~{{ s.size_hours }}h</span>{% endif %}
     {% if s.location_mode == 'remote' %}<span class="pill remote">🌐 Remote</span>{% elif s.location_label %}<span class="pill remote">📍 {{ s.location_label }}</span>{% endif %}
     {% if s.expires_at %}<span class="pill tag">⏳ until {{ s.expires_at|date:"M j" }}</span>{% endif %}

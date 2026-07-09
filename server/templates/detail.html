@@ -9,7 +9,7 @@
     <span class="pill {{ solid.status_pill }}">{{ solid.get_status_display }}</span>
   </div>
   <div class="meta">
-    <span>👤 {{ solid.asker.name }}</span>
+    <span class="row" style="gap:7px;">{% include "_avatar.html" with user=solid.asker %} {{ solid.asker.name }}</span>
     {% if solid.size_hours %}<span class="pill tag">~{{ solid.size_hours }}h</span>{% endif %}
     {% if solid.location_mode == 'remote' %}<span class="pill remote">🌐 Remote</span>{% elif solid.location_label %}<span class="pill remote">📍 {{ solid.location_label }} ({{ solid.get_location_mode_display }})</span>{% endif %}
     {% if solid.expires_at %}<span class="pill tag">⏳ until {{ solid.expires_at|date:"M j" }}</span>{% endif %}
@@ -44,7 +44,7 @@
   {% for bid in bids %}
     <div class="card">
       <div class="row spread">
-        <h3>👤 {{ bid.bidder.name }}</h3>
+        <h3 class="row" style="gap:9px;">{% include "_avatar.html" with user=bid.bidder %} {{ bid.bidder.name }}</h3>
         <span class="pill tag">{{ bid.get_status_display }}</span>
       </div>
       {% if bid.note %}<p>{{ bid.note }}</p>{% else %}<p class="muted">No note.</p>{% endif %}

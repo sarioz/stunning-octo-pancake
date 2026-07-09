@@ -88,6 +88,16 @@ class User(AbstractBaseUser, PermissionsMixin):
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["name"]
 
+    @property
+    def initials(self):
+        # Avatar initials from the display name: first + last word, else first char.
+        parts = self.name.split()
+        if not parts:
+            return "?"
+        if len(parts) == 1:
+            return parts[0][0].upper()
+        return (parts[0][0] + parts[-1][0]).upper()
+
     def __str__(self):
         return f"{self.name} <{self.email}>"
 

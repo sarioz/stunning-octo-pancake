@@ -1,0 +1,3 @@
+{% comment %}Avatar chip. Usage: {% include "_avatar.html" with user=some_user %}
+Optional title override: {% include "_avatar.html" with user=request.user title="You" %}{% endcomment %}
+<span class="avatar" title="{{ title|default:user.name }}">{{ user.initials }}</span>
