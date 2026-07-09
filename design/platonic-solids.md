@@ -1,0 +1,50 @@
+# Platonic solids — the "collect the five" motif
+
+A playful, non-competitive layer that connects a **solid** (the favor) to the five
+**Platonic solids** (the shapes). There are exactly five, which is the whole appeal:
+small enough to feel special and completable, not a grind.
+
+## Guardrails (why it stays gentle)
+
+- **Not a currency.** The app is strictly no-money; these are never tradeable, spendable,
+  or tied to unlocking features. Purely cosmetic collectibles.
+- **Not a leaderboard.** No ranking, no counts race, no pressure. The product exists to make
+  *asking for help* feel low-stakes; anything competitive works against that.
+- **Earned in any order.** Not a ladder — you might bid before you ever post, so you'd earn
+  the cube before the octahedron. Face-count order is just the display narrative.
+
+## The mapping (locked)
+
+Ordered by face count. The scale reads bottom-to-top as *a deepening lean into the
+ask-for-help ethos*: join → offer → ask → give → receive. Two "firsts" (offer, ask) sit
+below two "completions" (give, receive); **asking outranks offering**, and **receiving
+outranks giving** — being helped is the harder, more mission-central act, so it's the capstone.
+
+| Solid | Faces | Earned when (first time) | User-facing copy |
+|---|---|---|---|
+| Tetrahedron | 4 | account created | you joined |
+| Cube | 6 | first `Bid` placed | you offered to help |
+| Octahedron | 8 | first `Solid` posted | you asked for help |
+| Dodecahedron | 12 | first bid reaches `fulfilled` | you helped someone |
+| Icosahedron | 20 | first ask reaches `resolved` | you were helped |
+
+## How it's awarded
+
+**Derived from existing data**, the same way profile history stats are — no badge table, nothing
+to award prematurely or let drift:
+
+- Tetrahedron — always lit once the account exists.
+- Cube — a `Bid` exists with this user as bidder.
+- Octahedron — a `Solid` exists with this user as asker.
+- Dodecahedron — a `Bid` with `status = fulfilled` exists for this user.
+- Icosahedron — a `Solid` with `status = resolved` exists with this user as asker.
+
+## Surfacing (planned, incremental)
+
+1. A **"Your Solids" collection on the profile** — the five shapes as inline SVG line-art,
+   lit when earned and dim otherwise, each labelled with what it represents. (First slice.)
+2. A **"tetrahedron moment"** at signup — a small welcome flourish.
+3. A gentle **toast** when a new solid is earned.
+
+Rendering is inline **SVG line-art** (no emoji exists per Platonic solid), consistent with the
+minimalist mockups.

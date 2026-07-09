@@ -8,6 +8,7 @@ The mockups show *what the screens are*; this folder describes *what stands behi
 
 - **`data-model.md`** — PostgreSQL schema: tables, relationships, enums, indexing, and the search/history query strategy. Written as annotated DDL sketches, not migration-ready SQL.
 - **`api-routes.md`** — RESTful API surface mapped onto the data model and the solid state machine, using action sub-resources for state transitions. Includes a privacy/field-visibility table and a transition→endpoint matrix.
+- **`platonic-solids.md`** — the "collect the five" motif: a playful, non-competitive collectible that maps the five Platonic solids to five firsts in the give/receive loop. Locked mapping + how it's derived.
 
 ## Settled decisions (see the docs for rationale)
 
