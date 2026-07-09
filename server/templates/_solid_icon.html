@@ -1,0 +1,3 @@
+{% load static %}{% comment %}Platonic-solid icon (CC0 art from Wikimedia Commons, adapted).
+Usage: {% include "_solid_icon.html" with key=s.key %}{% endcomment %}
+<img class="solid-svg" src="{% static 'solids/'|add:key|add:'.svg' %}" alt="" aria-hidden="true">

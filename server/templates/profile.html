@@ -15,6 +15,19 @@
   {% if is_self %}<p style="margin:14px 0 0;"><a class="btn sm ghost" href="{% url 'edit_profile' %}">Edit profile</a></p>{% endif %}
 </div>
 
+<h2>{% if is_self %}Your Collection{% else %}{{ person.name }}'s Collection{% endif %}</h2>
+<p class="sub small">The five Platonic solids — one for each first, collected as you give and receive help.</p>
+<div class="card">
+  <div class="solids-collection">
+    {% for s in collection %}
+    <div class="solid-badge {% if s.earned %}earned{% else %}locked{% endif %}" title="{{ s.name }} · {{ s.label }}{% if not s.earned %} (not yet){% endif %}">
+      {% include "_solid_icon.html" with key=s.key %}
+      <div class="cap">{{ s.label }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
 <h2>Solid history</h2>
 <p class="sub small">{% if is_self %}A picture of how you show up — and what you've asked for.{% else %}A picture of how {{ person.name }} shows up — and what they've asked for.{% endif %}</p>
 

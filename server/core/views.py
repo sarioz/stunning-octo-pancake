@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
+from .collectibles import earned_solids
 from .forms import BidForm, EditProfileForm, ResolveForm, SignupForm, SolidForm
 from .models import (
     CONVERSATION_GRACE_DAYS,
@@ -71,6 +72,7 @@ def profile(request, user_id):
         {
             "person": person,
             "is_self": person.id == request.user.id,
+            "collection": earned_solids(person),
             "completed_count": completed["n"] or 0,
             "completed_hours": completed["hours"] or 0,
             "resolved_count": resolved["n"] or 0,
