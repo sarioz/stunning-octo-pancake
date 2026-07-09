@@ -4,10 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Pre-implementation. No application code, build tooling, dependencies, or tests exist yet, and no language/framework/stack has been chosen — treat that choice as open until the user decides; do not assume a stack.
+Design done; implementation just beginning. **Stack is chosen: Python / Django + GeoDjango, PostgreSQL + PostGIS** (server-rendered templates reusing the mockups). No application code or build tooling exists yet — the next step is a walking skeleton (sign-up → post a solid → feed), then layering in PostGIS proximity.
 
 What exists:
 - `high_level_spec.txt` — the source-of-truth product spec.
+- `design/` — system design and decisions: `data-model.md` (Postgres/PostGIS schema), `api-routes.md` (REST surface, action sub-resources), `README.md`, plus the decisions log at the bottom of `data-model.md`. Read these before implementing.
 - `mockups/` — plain static HTML/CSS UI mockups (no backend) fulfilling the spec's request for "UI snapshots before building" (spec line 21). Open `mockups/index.html` first: it is the flow map linking every screen and shows the solid state machine. Shared styling is in `mockups/styles.css`; every screen has a dashed "transition note" describing what happens next. These are throwaway visualizations, not a foundation to build the real app on.
 
 ## What the app is
