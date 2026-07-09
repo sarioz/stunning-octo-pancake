@@ -76,6 +76,23 @@ class MySolidsTests(TestCase):
         self.assertNotContains(resp, "Fix my bike")
 
 
+class AccountMenuTests(TestCase):
+    def setUp(self):
+        make_user("mia@example.com", "Mia Me")
+        self.assertTrue(self.client.login(email="mia@example.com", password="pw-mia@example.com"))
+
+    def test_menu_shows_identity_and_logout(self):
+        resp = self.client.get(reverse("feed"))
+        self.assertContains(resp, 'id="user-menu"')
+        self.assertContains(resp, "mia@example.com")
+        self.assertContains(resp, reverse("logout"))
+
+    def test_logout_from_menu_still_works(self):
+        self.client.post(reverse("logout"))
+        resp = self.client.get(reverse("feed"))
+        self.assertEqual(resp.status_code, 302)  # logged out → login redirect
+
+
 class BidChooseFlowTests(TestCase):
     """The bid → choose slice: placing a bid, its guards, and the asker choosing one."""
 
