@@ -13,6 +13,7 @@ urlpatterns = [
     path("solids/<uuid:solid_id>/", views.solid_detail, name="solid_detail"),
     path("solids/<uuid:solid_id>/bids/", views.place_bid, name="place_bid"),
     path("bids/<uuid:bid_id>/choose/", views.choose_bid, name="choose_bid"),
+    path("solids/<uuid:solid_id>/resolve/", views.resolve_solid, name="resolve_solid"),
     path("conversations/", views.inbox, name="inbox"),
     path("conversations/<uuid:conversation_id>/", views.conversation_detail, name="conversation"),
     path(

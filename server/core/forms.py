@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django import forms
 from django.contrib.auth.password_validation import validate_password
@@ -103,3 +104,13 @@ class BidForm(forms.ModelForm):
             ),
         }
         labels = {"note": "Note"}
+
+
+class ResolveForm(forms.Form):
+    actual_hours = forms.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        label="Actual hours",
+        help_text="Time actually spent. Recorded before resolving — this can't be undone.",
+    )

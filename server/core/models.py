@@ -9,8 +9,9 @@ from django.contrib.auth.models import (
 from django.contrib.gis.db import models
 from django.utils import timezone
 
-# Policy constant (mirrors const_solid_default_expiry in design/data-model.md).
+# Policy constants (mirror the const_* SQL functions in design/data-model.md).
 SOLID_DEFAULT_EXPIRY_DAYS = 30
+CONVERSATION_GRACE_DAYS = 2
 
 
 def default_solid_expiry():
@@ -129,12 +130,21 @@ class Solid(models.Model):
         "Bid", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     actual_hours = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            # Actual hours are required exactly at resolution (mirrors the DDL CHECK).
+            models.CheckConstraint(
+                condition=~models.Q(status=SolidStatus.RESOLVED)
+                | models.Q(actual_hours__isnull=False),
+                name="resolved_requires_hours",
+            ),
+        ]
 
     @property
     def status_pill(self):

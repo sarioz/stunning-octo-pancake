@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -9,8 +11,16 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
-from .forms import BidForm, SignupForm, SolidForm
-from .models import Bid, BidStatus, Conversation, Message, Solid, SolidStatus
+from .forms import BidForm, ResolveForm, SignupForm, SolidForm
+from .models import (
+    CONVERSATION_GRACE_DAYS,
+    Bid,
+    BidStatus,
+    Conversation,
+    Message,
+    Solid,
+    SolidStatus,
+)
 
 
 def landing(request):
@@ -136,6 +146,44 @@ def choose_bid(request, bid_id):
             bid=bid, solid=solid, asker=solid.asker, helper=bid.bidder
         )
     messages.success(request, f"You chose {bid.bidder.name}. Time to arrange the details.")
+    return redirect("solid_detail", solid_id=solid.id)
+
+
+@login_required
+@require_POST
+def resolve_solid(request, solid_id):
+    solid = get_object_or_404(Solid, pk=solid_id)
+    if solid.asker_id != request.user.id:
+        return HttpResponseForbidden("Only the asker can resolve this solid.")
+    if solid.status != SolidStatus.IN_PROGRESS:
+        messages.error(request, "Only an in-progress solid can be resolved.")
+        return redirect("solid_detail", solid_id=solid.id)
+
+    form = ResolveForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Enter the actual hours spent (a positive number).")
+        return redirect("solid_detail", solid_id=solid.id)
+
+    now = timezone.now()
+    with transaction.atomic():
+        solid.status = SolidStatus.RESOLVED
+        solid.actual_hours = form.cleaned_data["actual_hours"]
+        solid.resolved_at = now
+        solid.save(update_fields=["status", "actual_hours", "resolved_at", "updated_at"])
+        # Chosen bid is fulfilled; other still-pending bids close as resolved-by-another.
+        Bid.objects.filter(pk=solid.chosen_bid_id).update(
+            status=BidStatus.FULFILLED, updated_at=now
+        )
+        solid.bids.filter(status=BidStatus.PENDING).update(
+            status=BidStatus.ASK_RESOLVED_BY_ANOTHER, updated_at=now
+        )
+        # Winning thread stays readable through the grace window; the sweep archives it later.
+        Conversation.objects.filter(bid_id=solid.chosen_bid_id).update(
+            grace_until=now + timedelta(days=CONVERSATION_GRACE_DAYS)
+        )
+    messages.success(
+        request, f"Marked resolved — {solid.actual_hours}h. Thanks for closing the loop."
+    )
     return redirect("solid_detail", solid_id=solid.id)
 
 

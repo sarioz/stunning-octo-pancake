@@ -20,9 +20,25 @@
   <p><a class="btn" href="{% url 'conversation' conversation.id %}">💬 Open conversation</a></p>
 {% endif %}
 
+{% if solid.status == 'resolved' %}
+  <p class="banner">✓ Resolved — {{ solid.actual_hours }}h spent{% if solid.chosen_bid %}, fulfilled by {{ solid.chosen_bid.bidder.name }}{% endif %}.</p>
+{% endif %}
+
 {% if is_asker %}
+  {% if solid.status == 'in_progress' %}
+    <div class="card">
+      <h3>Mark resolved</h3>
+      <p class="muted">Record the actual time spent, then close this out. This can't be undone.</p>
+      <form method="post" action="{% url 'resolve_solid' solid.id %}">{% csrf_token %}
+        <label for="id_actual_hours">Actual hours</label>
+        <input type="number" step="0.01" min="0.01" name="actual_hours" id="id_actual_hours" required>
+        <button class="btn green" type="submit">Mark resolved</button>
+      </form>
+    </div>
+  {% endif %}
+
   <h2>Bids</h2>
-  {% if solid.chosen_bid %}
+  {% if solid.chosen_bid and solid.status == 'in_progress' %}
     <p class="banner">Chosen: <strong>{{ solid.chosen_bid.bidder.name }}</strong>. This solid is in progress.</p>
   {% endif %}
   {% for bid in bids %}
