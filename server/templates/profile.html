@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ person.name }} · Solid{% endblock %}
+{% block content %}
+<p><a class="muted small" href="{% url 'feed' %}">← Feed</a></p>
+
+<div class="card">
+  <div class="row" style="gap:16px;">
+    <span class="avatar lg" title="{{ person.name }}">{{ person.initials }}</span>
+    <div>
+      <h1 style="font-size:24px; margin:0;">{{ person.name }}{% if is_self %} <span class="muted small">(you)</span>{% endif %}</h1>
+      {% if person.home_label %}<div class="muted">{{ person.home_label }}</div>{% endif %}
+      {% if person.linkedin_url %}<a class="small" href="{{ person.linkedin_url }}" target="_blank" rel="noopener noreferrer">🔗 {{ person.linkedin_url }}</a>{% endif %}
+    </div>
+  </div>
+  {% if is_self %}<p style="margin:14px 0 0;"><a class="btn sm ghost" href="{% url 'edit_profile' %}">Edit profile</a></p>{% endif %}
+</div>
+
+<h2>Solid history</h2>
+<p class="sub small">{% if is_self %}A picture of how you show up — and what you've asked for.{% else %}A picture of how {{ person.name }} shows up — and what they've asked for.{% endif %}</p>
+
+<div class="card">
+  <div class="muted small" style="font-weight:700; text-transform:uppercase; letter-spacing:.5px;">Helping others</div>
+  <div class="statgrid" style="grid-template-columns:repeat(2,1fr); margin-top:10px;">
+    <div class="stat"><div class="num">{{ completed_count }}</div><div class="lbl">solids completed</div></div>
+    <div class="stat"><div class="num">{{ completed_hours|floatformat:"-2" }}h</div><div class="lbl">total time given</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="muted small" style="font-weight:700; text-transform:uppercase; letter-spacing:.5px;">Asking for help</div>
+  <div class="statgrid" style="grid-template-columns:repeat(2,1fr); margin-top:10px;">
+    <div class="stat"><div class="num">{{ resolved_count }}</div><div class="lbl">resolved asks</div></div>
+    <div class="stat"><div class="num">{{ resolved_hours|floatformat:"-2" }}h</div><div class="lbl">total time received</div></div>
+  </div>
+</div>
+
+<p class="muted small">Profiles are public to signed-in members. Home area and LinkedIn show only if provided.</p>
+{% endblock %}

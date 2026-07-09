@@ -55,6 +55,30 @@ class SignupForm(forms.Form):
         )
 
 
+class EditProfileForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ["name", "home_label", "linkedin_url"]
+        labels = {
+            "name": "Display name",
+            "home_label": "Home area",
+            "linkedin_url": "LinkedIn URL",
+        }
+        help_texts = {
+            "home_label": "A region like “The Greater New York Area.” Shown on your public profile.",
+            "linkedin_url": "Optional. Shown on your public profile.",
+        }
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        # Store blanks as NULL so the profile cleanly omits empty optional fields.
+        user.home_label = user.home_label or None
+        user.linkedin_url = user.linkedin_url or None
+        if commit:
+            user.save()
+        return user
+
+
 EXPIRY_PRESET_DAYS = [7, 14, SOLID_DEFAULT_EXPIRY_DAYS, 60, 90]
 
 

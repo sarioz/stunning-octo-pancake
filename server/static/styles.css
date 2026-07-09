@@ -82,9 +82,10 @@ a.card:hover { border-color: var(--accent); }
 .menu-item {
   display: block; width: 100%; text-align: left; background: none; border: none;
   padding: 9px 10px; border-radius: 8px; font-size: 14px; font-weight: 600;
-  color: var(--ink); cursor: pointer; font-family: inherit;
+  color: var(--ink); cursor: pointer; font-family: inherit; text-decoration: none;
 }
-.menu-item:hover { background: var(--grey-soft); }
+.menu-item:hover { background: var(--grey-soft); text-decoration: none; }
+.avatar.lg { width: 56px; height: 56px; font-size: 20px; }
 .row { display: flex; gap: 12px; align-items: center; }
 .spread { justify-content: space-between; }
 .muted { color: var(--muted); font-size: 14px; }

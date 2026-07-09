@@ -4,14 +4,14 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, F, IntegerField, Q, When
+from django.db.models import Case, Count, F, IntegerField, Q, Sum, When
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
-from .forms import BidForm, ResolveForm, SignupForm, SolidForm
+from .forms import BidForm, EditProfileForm, ResolveForm, SignupForm, SolidForm
 from .models import (
     CONVERSATION_GRACE_DAYS,
     Bid,
@@ -20,6 +20,7 @@ from .models import (
     Message,
     Solid,
     SolidStatus,
+    User,
 )
 
 
@@ -50,6 +51,45 @@ def feed(request):
         .select_related("asker")
     )
     return render(request, "feed.html", {"solids": solids})
+
+
+@login_required
+def profile(request, user_id):
+    person = get_object_or_404(User, pk=user_id, is_active=True)
+
+    # History is derived, not stored (no counters to drift) — see data-model.md.
+    completed = Bid.objects.filter(bidder=person, status=BidStatus.FULFILLED).aggregate(
+        n=Count("id"), hours=Sum("solid__actual_hours")
+    )
+    resolved = Solid.objects.filter(asker=person, status=SolidStatus.RESOLVED).aggregate(
+        n=Count("id"), hours=Sum("actual_hours")
+    )
+
+    return render(
+        request,
+        "profile.html",
+        {
+            "person": person,
+            "is_self": person.id == request.user.id,
+            "completed_count": completed["n"] or 0,
+            "completed_hours": completed["hours"] or 0,
+            "resolved_count": resolved["n"] or 0,
+            "resolved_hours": resolved["hours"] or 0,
+        },
+    )
+
+
+@login_required
+def edit_profile(request):
+    if request.method == "POST":
+        form = EditProfileForm(request.POST, instance=request.user)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Profile updated.")
+            return redirect("profile", user_id=request.user.id)
+    else:
+        form = EditProfileForm(instance=request.user)
+    return render(request, "edit_profile.html", {"form": form})
 
 
 @login_required
