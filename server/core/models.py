@@ -124,6 +124,10 @@ class Solid(models.Model):
 
     expires_at = models.DateTimeField(default=default_solid_expiry, null=True, blank=True)
     status = models.CharField(max_length=12, choices=SolidStatus, default=SolidStatus.OPEN)
+    # Set when in_progress; cleared on fall-through. Benign cycle with bids.solid (nullable FK).
+    chosen_bid = models.ForeignKey(
+        "Bid", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
     actual_hours = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -134,3 +138,38 @@ class Solid(models.Model):
 
     def __str__(self):
         return self.description[:60]
+
+
+class BidStatus(models.TextChoices):
+    # Active
+    PENDING = "pending", "Pending"
+    CHOSEN = "chosen", "Chosen"
+    # Terminal
+    FULFILLED = "fulfilled", "Fulfilled"  # happy path: solid resolved with this bid
+    WITHDRAWN_BY_BIDDER = "withdrawn_by_bidder", "Withdrawn by bidder"
+    CANCELED_BY_ASKER = "canceled_by_asker", "Canceled by asker"  # fall-through release
+    ASK_WITHDRAWN = "ask_withdrawn", "Ask withdrawn"
+    ASK_RESOLVED_BY_ANOTHER = "ask_resolved_by_another", "Ask resolved by another"
+
+
+class Bid(models.Model):
+    """Willingness to fulfill an open solid. One row per (solid, bidder), kept even
+    when terminal so UNIQUE enforces no re-bidding, however the bid ended."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    solid = models.ForeignKey(Solid, on_delete=models.CASCADE, related_name="bids")
+    bidder = models.ForeignKey(User, on_delete=models.PROTECT, related_name="bids")
+    note = models.TextField(null=True, blank=True)  # optional; a bid may have an empty note
+    status = models.CharField(max_length=24, choices=BidStatus, default=BidStatus.PENDING)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["solid", "bidder"], name="one_bid_per_user"),
+        ]
+
+    def __str__(self):
+        return f"{self.bidder.name} → {self.solid.description[:40]} ({self.status})"

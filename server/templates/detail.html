@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ solid.description|truncatechars:40 }} · Solid{% endblock %}
+{% block content %}
+<p><a class="muted" href="{% url 'feed' %}">← Back to feed</a></p>
+
+<div class="card">
+  <div class="row spread">
+    <h1>{{ solid.description }}</h1>
+    <span class="pill {{ solid.status }}">{{ solid.get_status_display }}</span>
+  </div>
+  <div class="meta">
+    <span>👤 {{ solid.asker.name }}</span>
+    {% if solid.size_hours %}<span class="pill tag">~{{ solid.size_hours }}h</span>{% endif %}
+    {% if solid.location_mode == 'remote' %}<span class="pill remote">🌐 Remote</span>{% elif solid.location_label %}<span class="pill remote">📍 {{ solid.location_label }} ({{ solid.get_location_mode_display }})</span>{% endif %}
+    {% if solid.expires_at %}<span class="pill tag">⏳ until {{ solid.expires_at|date:"M j" }}</span>{% endif %}
+  </div>
+</div>
+
+{% if is_asker %}
+  <h2>Bids</h2>
+  {% if solid.chosen_bid %}
+    <p class="banner">Chosen: <strong>{{ solid.chosen_bid.bidder.name }}</strong>. This solid is in progress.</p>
+  {% endif %}
+  {% for bid in bids %}
+    <div class="card">
+      <div class="row spread">
+        <h3>👤 {{ bid.bidder.name }}</h3>
+        <span class="pill tag">{{ bid.get_status_display }}</span>
+      </div>
+      {% if bid.note %}<p>{{ bid.note }}</p>{% else %}<p class="muted">No note.</p>{% endif %}
+      {% if solid.status == 'open' and bid.status == 'pending' %}
+      <form method="post" action="{% url 'choose_bid' bid.id %}">{% csrf_token %}
+        <button class="btn" type="submit">Choose {{ bid.bidder.name }}</button>
+      </form>
+      {% endif %}
+    </div>
+  {% empty %}
+    <p class="muted">No bids yet.</p>
+  {% endfor %}
+
+{% else %}
+  {% if my_bid %}
+    <div class="card">
+      <div class="row spread">
+        <h3>Your bid</h3>
+        <span class="pill tag">{{ my_bid.get_status_display }}</span>
+      </div>
+      {% if my_bid.note %}<p>{{ my_bid.note }}</p>{% endif %}
+    </div>
+  {% elif can_bid %}
+    <div class="card">
+      <h3>Offer to help</h3>
+      <form method="post" action="{% url 'place_bid' solid.id %}">{% csrf_token %}
+        {{ bid_form.as_p }}
+        <button class="btn" type="submit">Bid on this →</button>
+      </form>
+    </div>
+  {% else %}
+    <p class="muted">This solid isn't open for bids.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}

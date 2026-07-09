@@ -4,7 +4,7 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
 
-from .models import SOLID_DEFAULT_EXPIRY_DAYS, Solid, User
+from .models import SOLID_DEFAULT_EXPIRY_DAYS, Bid, Solid, User
 
 
 class SignupForm(forms.Form):
@@ -91,3 +91,15 @@ class SolidForm(forms.ModelForm):
         if commit:
             solid.save()
         return solid
+
+
+class BidForm(forms.ModelForm):
+    class Meta:
+        model = Bid
+        fields = ["note"]
+        widgets = {
+            "note": forms.Textarea(
+                attrs={"rows": 2, "placeholder": "Add a note (optional) — why you, or a question."}
+            ),
+        }
+        labels = {"note": "Note"}

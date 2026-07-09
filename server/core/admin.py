@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Solid, User
+from .models import Bid, Solid, User
 
 
 @admin.register(User)
@@ -15,3 +15,10 @@ class SolidAdmin(admin.ModelAdmin):
     list_display = ("description", "asker", "status", "location_mode", "created_at")
     list_filter = ("status", "location_mode")
     search_fields = ("description",)
+
+
+@admin.register(Bid)
+class BidAdmin(admin.ModelAdmin):
+    list_display = ("bidder", "solid", "status", "created_at")
+    list_filter = ("status",)
+    search_fields = ("bidder__name", "solid__description")

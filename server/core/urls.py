@@ -10,4 +10,7 @@ urlpatterns = [
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("feed/", views.feed, name="feed"),
     path("solids/new/", views.new_solid, name="new_solid"),
+    path("solids/<uuid:solid_id>/", views.solid_detail, name="solid_detail"),
+    path("solids/<uuid:solid_id>/bids/", views.place_bid, name="place_bid"),
+    path("bids/<uuid:bid_id>/choose/", views.choose_bid, name="choose_bid"),
 ]
