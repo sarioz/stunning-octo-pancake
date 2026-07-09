@@ -68,6 +68,7 @@ Endpoints marked **🔒 step-up** require a recent `POST /auth/reauth` (password
 ### `POST /auth/signup` → `201`
 Body: `name`, `email`, `password`, `date_of_birth`, `agree_18` (must be true), `agree_no_money` (must be true); optional `linkedin_url`, `home` (place → `home_point`/`home_place_name`/`home_granularity`, server derives `home_label`).
 Rules: reject if `date_of_birth` implies age < 18 (`400`); **the exact date is then discarded — only `birth_year` + `adult_verified_at` are persisted** (see data model). Both agreements required; unique `email` (`409`). Creates the user, sends verification email, opens a session (sets `sid`).
+*Planned (invite-only launch):* signup will additionally require a valid `invite_code` — see Deferred → Invites.
 
 ### `POST /auth/login` → `200`
 Body: `email`, `password`, `remember_me` (bool → `sessions.persistent`).
@@ -175,7 +176,7 @@ Advances the caller's `asker_last_read_at`/`helper_last_read_at` to now (clears 
 ## Places (geocoding support)
 
 ### `GET /places/search?q=` → `200`
-Autocomplete for location entry (profile home + solid location). Returns candidates: `{ label, point, granularity }`. Powers the private-point / derived-coarse-`home_label` split and the non-blocking "this area is broad — want to narrow it?" nudge (when `granularity` is coarser than `neighborhood`). Thin proxy over an external geocoder; no data stored here.
+Autocomplete for location entry (profile home + solid location). Returns candidates: `{ label, point, granularity }`. Powers the private-point / derived-coarse-`home_label` split and the non-blocking "this area is broad — want to narrow it?" nudge (when `granularity` is coarser than `neighborhood`). Thin proxy over an external **geocoder** — **LocationIQ** (OSM-based, free tier) to start, swappable to a self-hosted **Photon** later behind this same endpoint; no data stored here. OSM data → ODbL attribution required.
 
 ---
 
@@ -209,6 +210,7 @@ Every state-machine transition, its route, and its side effects — including cr
 
 Consistent with the data-model deferrals:
 - **Notifications** ("you'll be notified when chosen") — no endpoint yet; needs a delivery channel decision.
-- **Safety** — `reports` / `user_blocks` endpoints; block-aware filtering in feed/search/bidding.
+- **Safety** — `reports` / `user_blocks` endpoints and block-aware filtering; deferred because the launch is **invite-only** (a vouched-for member base). To be designed with the moderation system.
+- **Invites** — the invite-only launch needs an `invites` table and an `invite_code` on `POST /auth/signup`, plus invite issuance/redemption endpoints; to be specced with the auth build.
 - **Realtime** — messaging is REST-poll now; WebSocket/SSE push is a later transport that doesn't change these routes.
 - **Email verification flow** endpoints (verify link/token) — assumed, not detailed here.

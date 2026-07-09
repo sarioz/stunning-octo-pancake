@@ -271,7 +271,7 @@ CREATE INDEX messages_thread_idx      ON messages(conversation_id, created_at);
 
 ## Safety scaffolding (sketch) — deferred, not in v1
 
-Safety is a first-class concern (18+, real-world meetings), but reporting/blocking is **out of the v1 schema** by decision. Kept here as a forward sketch so it slots in cleanly later.
+Safety is a first-class concern (18+, real-world meetings), but reporting/blocking is **out of the v1 schema** by decision — the initial launch is **invite-only**, which shrinks the early abuse surface (every member was vouched for by an existing one) and buys time to design moderation properly. Kept here as a forward sketch so it slots in cleanly later.
 
 ```sql
 CREATE TABLE user_blocks (
@@ -358,6 +358,8 @@ Resolved during design:
 - **Scheduling** → optional `expires_at` on a solid (an expiration date; the ask drops from the feed afterward). *[applied]*
 - **Age gating** → signup validates a self-reported **DOB** for 18+, then **minimizes**: persists only `birth_year` + `adult_verified_at`, discarding the exact date (age only increases; nothing displays a DOB; a full birthdate is low-entropy PII, and hashing it is pointless). Optional ID verification is a possible later trust feature. *[applied]*
 - **Safety scaffolding (`reports`/`user_blocks`)** → deferred; not in v1. *[applied]*
+- **Launch gating** → the initial release is **invite-only**, which justifies deferring `reports`/`user_blocks` (a vouched-for member base is a soft safety layer). This adds a future signup requirement — an `invites` table and an `invite_code` on `POST /auth/signup` — to be designed when auth is built (not in this cut). *[noted]*
+- **Geocoding provider** → **LocationIQ** (OSM-based, free tier) at launch, isolated behind the `/places/search` adapter; migrate to self-hosted **Photon** later for privacy/volume without touching the rest of the API. OSM data requires ODbL attribution. *[noted]*
 - **Soft delete** → yes, `deactivated_at` on users (deactivated accounts drop from feed/search; hours from solids they helped resolve still count toward the *other* party's history). *[applied]*
 - **Bid `note`** → optional; a bid may have an empty note. *[already nullable]*
 - **Bid terminal states** → distinct, for bookkeeping: `fulfilled` (happy path), `withdrawn_by_bidder`, `canceled_by_asker` (fall-through release), `ask_withdrawn` (whole solid withdrawn), `ask_resolved_by_another` (solid resolved with someone else). All keep the `(solid, bidder)` row, so no re-bid. *[applied]*
