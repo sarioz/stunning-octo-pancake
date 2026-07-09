@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Sign up · Solid{% endblock %}
+{% block content %}
+<h1>Create your account</h1>
+<p class="sub">18+ only. We keep just your birth year, never the full date.</p>
+<div class="card" style="max-width:520px;">
+  <form method="post">{% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn big" type="submit">Create account</button>
+  </form>
+</div>
+<p class="muted small">Already have an account? <a href="{% url 'login' %}">Sign in</a>.</p>
+{% endblock %}

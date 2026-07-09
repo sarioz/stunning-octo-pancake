@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Feed · Solid{% endblock %}
+{% block content %}
+<div class="row spread">
+  <h1>Open solids</h1>
+  <a class="btn" href="{% url 'new_solid' %}">Ask for a solid →</a>
+</div>
+{% for s in solids %}
+<div class="card">
+  <div class="row spread">
+    <h3>{{ s.description }}</h3>
+    <span class="pill open">open</span>
+  </div>
+  <div class="meta">
+    <span>👤 {{ s.asker.name }}</span>
+    {% if s.size_hours %}<span class="pill tag">~{{ s.size_hours }}h</span>{% endif %}
+    {% if s.location_mode == 'remote' %}<span class="pill remote">🌐 Remote</span>{% elif s.location_label %}<span class="pill remote">📍 {{ s.location_label }}</span>{% endif %}
+  </div>
+</div>
+{% empty %}
+<p class="muted">No open solids yet. <a href="{% url 'new_solid' %}">Post the first one.</a></p>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Solid — ask for a favor{% endblock %}
+{% block content %}
+<h1>Ask for a solid.</h1>
+<p class="sub">A little help from friends and neighbors. No money changes hands — just solids.</p>
+<div class="row" style="gap:10px;">
+  <a class="btn big" href="{% url 'signup' %}">Get started →</a>
+  <a class="btn grey" href="{% url 'login' %}">Sign in</a>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Ask for a solid · Solid{% endblock %}
+{% block content %}
+<h1>What do you need a hand with?</h1>
+<p class="sub">Describe the favor. If it's in person, the location is where the helper starts.</p>
+<div class="card" style="max-width:560px;">
+  <form method="post">{% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn big" type="submit">Post solid</button>
+  </form>
+</div>
+{% endblock %}
