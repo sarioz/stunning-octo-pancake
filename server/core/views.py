@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q
+from django.db.models import Case, Count, F, IntegerField, Q, When
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -50,6 +50,46 @@ def feed(request):
         .select_related("asker")
     )
     return render(request, "feed.html", {"solids": solids})
+
+
+@login_required
+def my_solids(request):
+    # One lookup of the caller's conversations, keyed by the bid they anchor to,
+    # so both asks and bids can link to a thread without per-row queries.
+    convo_by_bid = {
+        c.bid_id: c.id
+        for c in Conversation.objects.filter(Q(asker=request.user) | Q(helper=request.user))
+    }
+
+    status_rank = Case(
+        When(status=SolidStatus.OPEN, then=0),
+        When(status=SolidStatus.IN_PROGRESS, then=1),
+        When(status=SolidStatus.RESOLVED, then=2),
+        When(status=SolidStatus.WITHDRAWN, then=3),
+        output_field=IntegerField(),
+    )
+    asks = (
+        Solid.objects.filter(asker=request.user)
+        .annotate(
+            pending_bids=Count("bids", filter=Q(bids__status=BidStatus.PENDING)),
+            status_rank=status_rank,
+        )
+        .select_related("chosen_bid__bidder")
+        .order_by("status_rank", "-created_at")
+    )
+    ask_rows = [
+        {"solid": s, "pending_bids": s.pending_bids, "convo_id": convo_by_bid.get(s.chosen_bid_id)}
+        for s in asks
+    ]
+
+    my_bids = (
+        Bid.objects.filter(bidder=request.user)
+        .select_related("solid__asker")
+        .order_by("-created_at")
+    )
+    bid_rows = [{"bid": b, "convo_id": convo_by_bid.get(b.id)} for b in my_bids]
+
+    return render(request, "my_solids.html", {"ask_rows": ask_rows, "bid_rows": bid_rows})
 
 
 @login_required

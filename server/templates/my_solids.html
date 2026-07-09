@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}My solids · Solid{% endblock %}
+{% block content %}
+<h1>My solids</h1>
+<p class="sub">Everything you've asked for and everything you're helping with.</p>
+
+<h2>Asks I posted</h2>
+{% for row in ask_rows %}
+{% with s=row.solid %}
+<div class="card"{% if s.status == 'resolved' or s.status == 'withdrawn' %} style="opacity:.85;"{% endif %}>
+  <div class="row spread">
+    <h3><a href="{% url 'solid_detail' s.id %}">{{ s.description }}</a></h3>
+    <span class="pill {{ s.status_pill }}">{{ s.get_status_display }}</span>
+  </div>
+  <div class="meta">
+    {% if s.size_hours %}<span class="pill tag">~{{ s.size_hours }}h</span>{% endif %}
+    {% if s.location_mode == 'remote' %}<span class="pill remote">🌐 remote</span>{% elif s.location_label %}<span class="pill remote">📍 {{ s.location_label }}</span>{% endif %}
+    {% if s.status == 'open' %}<span>· <b>{{ row.pending_bids }}</b> bid{{ row.pending_bids|pluralize }} waiting</span>
+    {% elif s.status == 'in_progress' %}<span>· with <b>{{ s.chosen_bid.bidder.name }}</b></span>
+    {% elif s.status == 'resolved' %}<span>· <b>actual {{ s.actual_hours }}h</b></span><span>· completed by {{ s.chosen_bid.bidder.name }}</span>
+    {% endif %}
+  </div>
+  <div class="row" style="margin-top:14px; gap:10px;">
+    {% if s.status == 'open' %}
+      <a class="btn sm" href="{% url 'solid_detail' s.id %}">Review {{ row.pending_bids }} bid{{ row.pending_bids|pluralize }} →</a>
+    {% elif s.status == 'in_progress' %}
+      {% if row.convo_id %}<a class="btn sm" href="{% url 'conversation' row.convo_id %}">💬 Message</a>{% endif %}
+      <a class="btn sm green" href="{% url 'solid_detail' s.id %}">Mark resolved →</a>
+    {% elif s.status == 'resolved' and row.convo_id %}
+      <a class="btn sm ghost" href="{% url 'conversation' row.convo_id %}">🔒 View conversation</a>
+    {% endif %}
+  </div>
+</div>
+{% endwith %}
+{% empty %}
+<p class="muted">You haven't asked for anything yet. <a href="{% url 'new_solid' %}">Ask for a solid.</a></p>
+{% endfor %}
+
+<div class="divider"></div>
+
+<h2>Solids I'm helping with</h2>
+{% for row in bid_rows %}
+{% with b=row.bid %}
+<div class="card"{% if b.status != 'pending' and b.status != 'chosen' %} style="opacity:.85;"{% endif %}>
+  <div class="row spread">
+    <h3><a href="{% url 'solid_detail' b.solid.id %}">{{ b.solid.description }}</a></h3>
+    <span class="pill {{ b.solid.status_pill }}">{{ b.solid.get_status_display }}</span>
+  </div>
+  <div class="meta">
+    {% if b.solid.size_hours %}<span class="pill tag">~{{ b.solid.size_hours }}h</span>{% endif %}
+    {% if b.solid.location_mode == 'remote' %}<span class="pill remote">🌐 remote</span>{% elif b.solid.location_label %}<span class="pill remote">📍 {{ b.solid.location_label }}</span>{% endif %}
+    {% if b.status == 'pending' %}<span>· you placed a bid · <b>awaiting their pick</b></span>
+    {% elif b.status == 'chosen' %}<span>· you were chosen by <b>{{ b.solid.asker.name }}</b> 🎉</span>
+    {% elif b.status == 'fulfilled' %}<span>· <b>fulfilled</b> · {{ b.solid.actual_hours }}h</span>
+    {% else %}<span>· {{ b.get_status_display }}</span>
+    {% endif %}
+  </div>
+  <div class="row" style="margin-top:14px; gap:10px;">
+    <a class="btn sm ghost" href="{% url 'solid_detail' b.solid.id %}">View solid</a>
+    {% if row.convo_id %}<a class="btn sm" href="{% url 'conversation' row.convo_id %}">💬 Message {{ b.solid.asker.name }}</a>{% endif %}
+  </div>
+</div>
+{% endwith %}
+{% empty %}
+<p class="muted">You're not helping with anything yet. <a href="{% url 'feed' %}">Browse the feed.</a></p>
+{% endfor %}
+{% endblock %}

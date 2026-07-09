@@ -9,6 +9,7 @@ urlpatterns = [
     path("login/", auth_views.LoginView.as_view(template_name="login.html"), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("feed/", views.feed, name="feed"),
+    path("me/solids/", views.my_solids, name="my_solids"),
     path("solids/new/", views.new_solid, name="new_solid"),
     path("solids/<uuid:solid_id>/", views.solid_detail, name="solid_detail"),
     path("solids/<uuid:solid_id>/bids/", views.place_bid, name="place_bid"),

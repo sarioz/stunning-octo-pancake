@@ -12,6 +12,7 @@
   <nav>
     {% if user.is_authenticated %}
       <a href="{% url 'feed' %}">Feed</a>
+      <a href="{% url 'my_solids' %}">My solids</a>
       <a href="{% url 'new_solid' %}">Ask for a solid</a>
       <a href="{% url 'inbox' %}">Messages</a>
       <form method="post" action="{% url 'logout' %}" style="display:inline;">{% csrf_token %}<button class="btn sm ghost" type="submit">Log out</button></form>
