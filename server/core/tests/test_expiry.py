@@ -108,13 +108,17 @@ class ExpiryTests(TestCase):
         self.assertIsNotNone(solid.withdrawn_at)
         self.assertEqual(bid.status, BidStatus.ASK_WITHDRAWN)
 
-    def test_sweep_leaves_future_and_in_progress_alone(self):
-        future = self.make_solid(days_left=5)
+    def test_sweep_leaves_unexpired_open_alone(self):
+        future = self.make_solid(days_left=5)  # not yet past expires_at
+        call_command("expire_solids")
+        future.refresh_from_db()
+        self.assertEqual(future.status, SolidStatus.OPEN)
+
+    def test_sweep_exempts_in_progress_even_when_lapsed(self):
+        # Past its expiry, but the sweep keys off status, not the date.
         in_prog = self.make_solid(days_left=-1)
         in_prog.status = SolidStatus.IN_PROGRESS
         in_prog.save(update_fields=["status"])
         call_command("expire_solids")
-        future.refresh_from_db()
         in_prog.refresh_from_db()
-        self.assertEqual(future.status, SolidStatus.OPEN)
         self.assertEqual(in_prog.status, SolidStatus.IN_PROGRESS)
