@@ -23,9 +23,18 @@
   <div class="row" style="margin-top:14px; gap:10px;">
     {% if s.status == 'open' %}
       <a class="btn sm" href="{% url 'solid_detail' s.id %}">Review {{ row.pending_bids }} bid{{ row.pending_bids|pluralize }} →</a>
+      <form method="post" action="{% url 'withdraw_solid' s.id %}" onsubmit="return confirm('Withdraw this solid? This can\'t be undone.');">{% csrf_token %}
+        <button class="btn sm danger" type="submit">Withdraw</button>
+      </form>
     {% elif s.status == 'in_progress' %}
       {% if row.convo_id %}<a class="btn sm" href="{% url 'conversation' row.convo_id %}">💬 Message</a>{% endif %}
       <a class="btn sm green" href="{% url 'solid_detail' s.id %}">Mark resolved →</a>
+      <form method="post" action="{% url 'reopen_solid' s.id %}" onsubmit="return confirm('Send this back to open? The chosen helper will be released.');">{% csrf_token %}
+        <button class="btn sm grey" type="submit">Send back to open</button>
+      </form>
+      <form method="post" action="{% url 'withdraw_solid' s.id %}" onsubmit="return confirm('Withdraw this solid? This can\'t be undone.');">{% csrf_token %}
+        <button class="btn sm danger" type="submit">Withdraw</button>
+      </form>
     {% elif s.status == 'resolved' and row.convo_id %}
       <a class="btn sm ghost" href="{% url 'conversation' row.convo_id %}">🔒 View conversation</a>
     {% endif %}
@@ -58,6 +67,11 @@
   <div class="row" style="margin-top:14px; gap:10px;">
     <a class="btn sm ghost" href="{% url 'solid_detail' b.solid.id %}">View solid</a>
     {% if row.convo_id %}<a class="btn sm" href="{% url 'conversation' row.convo_id %}">💬 Message {{ b.solid.asker.name }}</a>{% endif %}
+    {% if b.status == 'pending' or b.status == 'chosen' %}
+    <form method="post" action="{% url 'withdraw_bid' b.id %}" onsubmit="return confirm('Withdraw your bid?');">{% csrf_token %}
+      <button class="btn sm danger" type="submit">Withdraw bid</button>
+    </form>
+    {% endif %}
   </div>
 </div>
 {% endwith %}

@@ -22,6 +22,8 @@
 
 {% if solid.status == 'resolved' %}
   <p class="banner">✓ Resolved — {{ solid.actual_hours }}h spent{% if solid.chosen_bid %}, fulfilled by {{ solid.chosen_bid.bidder.name }}{% endif %}.</p>
+{% elif solid.status == 'withdrawn' %}
+  <p class="banner">This solid was withdrawn{% if solid.withdrawn_reason == 'expired' %} (expired){% endif %}.</p>
 {% endif %}
 
 {% if is_asker %}
@@ -33,6 +35,19 @@
         <label for="id_actual_hours">Actual hours</label>
         <input type="number" step="0.01" min="0.01" name="actual_hours" id="id_actual_hours" required>
         <button class="btn green" type="submit">Mark resolved</button>
+      </form>
+    </div>
+  {% endif %}
+
+  {% if solid.status == 'open' or solid.status == 'in_progress' %}
+    <div class="row" style="gap:10px; margin-bottom:16px;">
+      {% if solid.status == 'in_progress' %}
+      <form method="post" action="{% url 'reopen_solid' solid.id %}" onsubmit="return confirm('Send this back to open? The chosen helper will be released.');">{% csrf_token %}
+        <button class="btn sm grey" type="submit">Send back to open</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{% url 'withdraw_solid' solid.id %}" onsubmit="return confirm('Withdraw this solid? This can\'t be undone.');">{% csrf_token %}
+        <button class="btn sm danger" type="submit">Withdraw</button>
       </form>
     </div>
   {% endif %}
@@ -66,6 +81,11 @@
         <span class="pill tag">{{ my_bid.get_status_display }}</span>
       </div>
       {% if my_bid.note %}<p>{{ my_bid.note }}</p>{% endif %}
+      {% if my_bid.status == 'pending' or my_bid.status == 'chosen' %}
+      <form method="post" action="{% url 'withdraw_bid' my_bid.id %}" onsubmit="return confirm('Withdraw your bid?');">{% csrf_token %}
+        <button class="btn sm danger" type="submit">Withdraw bid</button>
+      </form>
+      {% endif %}
     </div>
   {% elif can_bid %}
     <div class="card">

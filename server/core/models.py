@@ -115,6 +115,11 @@ class LocationMode(models.TextChoices):
     REQUIRED = "required", "Required"
 
 
+class WithdrawnReason(models.TextChoices):
+    ASKER = "asker", "Withdrawn by asker"  # deliberate
+    EXPIRED = "expired", "Expired"  # auto-withdrawn past expires_at (sweep, later)
+
+
 class Solid(models.Model):
     """An ask. Location (when present) is the favor's STARTING point."""
 
@@ -141,6 +146,10 @@ class Solid(models.Model):
     )
     actual_hours = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_reason = models.CharField(
+        max_length=12, choices=WithdrawnReason, null=True, blank=True
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

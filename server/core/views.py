@@ -22,6 +22,7 @@ from .models import (
     Solid,
     SolidStatus,
     User,
+    WithdrawnReason,
 )
 
 
@@ -266,6 +267,87 @@ def resolve_solid(request, solid_id):
     messages.success(
         request, f"Marked resolved — {solid.actual_hours}h. Thanks for closing the loop."
     )
+    return redirect("solid_detail", solid_id=solid.id)
+
+
+def _archive_conversation(bid_id, when):
+    Conversation.objects.filter(bid_id=bid_id, archived_at__isnull=True).update(archived_at=when)
+
+
+@login_required
+@require_POST
+def withdraw_solid(request, solid_id):
+    solid = get_object_or_404(Solid, pk=solid_id)
+    if solid.asker_id != request.user.id:
+        return HttpResponseForbidden("Only the asker can withdraw this solid.")
+    if solid.status not in (SolidStatus.OPEN, SolidStatus.IN_PROGRESS):
+        messages.error(request, "This solid can no longer be withdrawn.")
+        return redirect("solid_detail", solid_id=solid.id)
+
+    now = timezone.now()
+    with transaction.atomic():
+        if solid.chosen_bid_id:
+            _archive_conversation(solid.chosen_bid_id, now)
+        # Every non-terminal bid closes as ask_withdrawn.
+        solid.bids.filter(status__in=[BidStatus.PENDING, BidStatus.CHOSEN]).update(
+            status=BidStatus.ASK_WITHDRAWN, updated_at=now
+        )
+        solid.status = SolidStatus.WITHDRAWN
+        solid.withdrawn_at = now
+        solid.withdrawn_reason = WithdrawnReason.ASKER
+        solid.save(update_fields=["status", "withdrawn_at", "withdrawn_reason", "updated_at"])
+    messages.success(request, "Solid withdrawn.")
+    return redirect("solid_detail", solid_id=solid.id)
+
+
+@login_required
+@require_POST
+def reopen_solid(request, solid_id):
+    solid = get_object_or_404(Solid, pk=solid_id)
+    if solid.asker_id != request.user.id:
+        return HttpResponseForbidden("Only the asker can reopen this solid.")
+    if solid.status != SolidStatus.IN_PROGRESS:
+        messages.error(request, "Only an in-progress solid can be sent back to open.")
+        return redirect("solid_detail", solid_id=solid.id)
+
+    now = timezone.now()
+    chosen_bid_id = solid.chosen_bid_id
+    with transaction.atomic():
+        # The released bidder is done (terminal); other pending bids stay in play.
+        Bid.objects.filter(pk=chosen_bid_id).update(
+            status=BidStatus.CANCELED_BY_ASKER, updated_at=now
+        )
+        _archive_conversation(chosen_bid_id, now)
+        solid.status = SolidStatus.OPEN
+        solid.chosen_bid = None
+        solid.save(update_fields=["status", "chosen_bid", "updated_at"])
+    messages.success(request, "Sent back to open — your other bids are still in play.")
+    return redirect("solid_detail", solid_id=solid.id)
+
+
+@login_required
+@require_POST
+def withdraw_bid(request, bid_id):
+    bid = get_object_or_404(Bid.objects.select_related("solid"), pk=bid_id)
+    if bid.bidder_id != request.user.id:
+        return HttpResponseForbidden("You can only withdraw your own bid.")
+    if bid.status not in (BidStatus.PENDING, BidStatus.CHOSEN):
+        messages.error(request, "This bid can no longer be withdrawn.")
+        return redirect("solid_detail", solid_id=bid.solid_id)
+
+    solid = bid.solid
+    now = timezone.now()
+    with transaction.atomic():
+        was_chosen = solid.chosen_bid_id == bid.id
+        bid.status = BidStatus.WITHDRAWN_BY_BIDDER
+        bid.save(update_fields=["status", "updated_at"])
+        if was_chosen:
+            # Backing out of the chosen bid drops the solid back to open.
+            _archive_conversation(bid.id, now)
+            solid.status = SolidStatus.OPEN
+            solid.chosen_bid = None
+            solid.save(update_fields=["status", "chosen_bid", "updated_at"])
+    messages.success(request, "Bid withdrawn.")
     return redirect("solid_detail", solid_id=solid.id)
 
 
