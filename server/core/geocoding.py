@@ -7,16 +7,101 @@ so tests never touch the network. Swappable to self-hosted Photon later behind
 this same interface. OSM data requires ODbL attribution wherever results show.
 """
 
+import threading
+import time
+from datetime import timedelta
 from dataclasses import dataclass
 
 import requests
 from django.conf import settings
+from django.db import connection
+from django.db.models import Sum
+from django.utils import timezone
 
-from .models import PlaceGranularity
+from .models import GeocoderUsage, PlaceGranularity
+
+# LocationIQ's free tier caps at 2 requests per second (as of 2026-07-10), shared
+# across the whole app (one key). An outbound token bucket keeps our live-call rate
+# deliberately below that ceiling for headroom — in-process buckets can aggregate
+# across prod workers, and the view's response cache already absorbs most repeated
+# prefixes so few calls reach here at all.
+GEOCODER_RATE_PER_SEC = 1
+GEOCODER_BURST = 1
+
+# Places are stable, so autocomplete responses cache long enough to collapse a
+# typing session and share popular areas across users, short enough to pick up
+# OSM edits. Keyed by normalized query in the view.
+GEOCODE_CACHE_SECONDS = 60 * 60
+
+# LocationIQ's free tier also caps total volume at 5000 requests/day (as of
+# 2026-07-10). Its reset semantics are undocumented to us, so we assume the worst
+# case (a rolling window) and tally live calls in hourly buckets, enforcing our own
+# outbound budget — set clearly below the provider cap — over a window slightly
+# longer than a day for extra headroom.
+GEOCODER_DAILY_BUDGET = 4000
+GEOCODER_WINDOW_HOURS = 26
 
 
 class GeocodingError(Exception):
     """The provider was unreachable or returned an unusable response."""
+
+
+class RateLimited(GeocodingError):
+    """Our own outbound throttle refused the call to stay under the per-second ceiling."""
+
+
+class QuotaExceeded(GeocodingError):
+    """The rolling-window daily budget is spent; skip the live call entirely."""
+
+
+class TokenBucket:
+    """Thread-safe token bucket. `clock` is injectable for deterministic tests."""
+
+    def __init__(self, rate, capacity, clock=time.monotonic):
+        self.rate = rate
+        self.capacity = capacity
+        self._tokens = float(capacity)
+        self._clock = clock
+        self._last = clock()
+        self._lock = threading.Lock()
+
+    def try_acquire(self, tokens=1):
+        with self._lock:
+            now = self._clock()
+            self._tokens = min(self.capacity, self._tokens + (now - self._last) * self.rate)
+            self._last = now
+            if self._tokens >= tokens:
+                self._tokens -= tokens
+                return True
+            return False
+
+
+_BUCKET = TokenBucket(GEOCODER_RATE_PER_SEC, GEOCODER_BURST)
+
+
+def _current_hour():
+    return timezone.now().replace(minute=0, second=0, microsecond=0)
+
+
+def quota_used():
+    """Live calls tallied over the trailing rolling window."""
+    since = timezone.now() - timedelta(hours=GEOCODER_WINDOW_HOURS)
+    return GeocoderUsage.objects.filter(hour__gte=since).aggregate(n=Sum("count"))["n"] or 0
+
+
+def quota_available():
+    return quota_used() < GEOCODER_DAILY_BUDGET
+
+
+def record_call():
+    """Atomically bump the current UTC hour's tally (INSERT … ON CONFLICT)."""
+    table = GeocoderUsage._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f'INSERT INTO "{table}" (hour, count) VALUES (%s, 1) '
+            f'ON CONFLICT (hour) DO UPDATE SET count = "{table}".count + 1',
+            [_current_hour()],
+        )
 
 
 @dataclass(frozen=True)
@@ -91,13 +176,19 @@ class LocationIQProvider(GeocodingProvider):
     """Live LocationIQ autocomplete. Restricted to place-type results (no
     street addresses) — we only ever want an area, not a doorstep."""
 
-    ENDPOINT = "https://api.locationiq.com/v1/autocomplete"
+    # Region-pinned host for now (vs the global api.locationiq.com); swap if needed.
+    ENDPOINT = "https://us1.locationiq.com/v1/autocomplete"
 
     def __init__(self, api_key, timeout=4):
         self.api_key = api_key
         self.timeout = timeout
 
     def search(self, q):
+        if not _BUCKET.try_acquire():
+            raise RateLimited("geocoder outbound rate limit")
+        if not quota_available():
+            raise QuotaExceeded("geocoder daily budget spent")
+        record_call()  # about to hit the network — this counts against the budget
         try:
             resp = requests.get(
                 self.ENDPOINT,

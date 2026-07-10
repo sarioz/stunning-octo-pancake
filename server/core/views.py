@@ -11,9 +11,17 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
+from django.core.cache import cache
+
 from .collectibles import earned_solids
 from .forms import BidForm, EditProfileForm, ResolveForm, SignupForm, SolidForm
-from .geocoding import GeocodingError, search_places
+from .geocoding import (
+    GEOCODE_CACHE_SECONDS,
+    GeocodingError,
+    QuotaExceeded,
+    RateLimited,
+    search_places,
+)
 from .models import (
     CONVERSATION_GRACE_DAYS,
     SOLID_DEFAULT_EXPIRY_DAYS,
@@ -59,29 +67,42 @@ def feed(request):
 
 @login_required
 def places_search(request):
-    """Autocomplete proxy for the place picker (profile home + solid location)."""
+    """Autocomplete proxy for the place picker (profile home + solid location).
+
+    A short-TTL response cache keyed by the normalized query collapses the repeated
+    prefixes of a typing session and shares popular areas across users, so most
+    keystrokes never reach the rate- and quota-limited upstream geocoder."""
     q = request.GET.get("q", "").strip()
     if len(q) < 3:  # too short to be worth a geocoder round-trip
         return JsonResponse({"places": []})
+
+    cache_key = f"geocode:{q.lower()}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return JsonResponse({"places": cached})
+
     try:
         candidates = search_places(q)
+    except RateLimited:
+        return JsonResponse({"places": [], "error": "rate_limited"}, status=503)
+    except QuotaExceeded:
+        return JsonResponse({"places": [], "error": "quota_exhausted"}, status=503)
     except GeocodingError:
         return JsonResponse({"places": [], "error": "unavailable"}, status=503)
-    return JsonResponse(
+
+    places = [
         {
-            "places": [
-                {
-                    "display_name": c.display_name,
-                    "place_name": c.place_name,
-                    "coarse_label": c.coarse_label,
-                    "lat": c.lat,
-                    "lon": c.lon,
-                    "granularity": c.granularity,
-                }
-                for c in candidates
-            ]
+            "display_name": c.display_name,
+            "place_name": c.place_name,
+            "coarse_label": c.coarse_label,
+            "lat": c.lat,
+            "lon": c.lon,
+            "granularity": c.granularity,
         }
-    )
+        for c in candidates
+    ]
+    cache.set(cache_key, places, GEOCODE_CACHE_SECONDS)
+    return JsonResponse({"places": places})
 
 
 @login_required

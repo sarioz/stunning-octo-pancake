@@ -298,3 +298,19 @@ class Message(models.Model):
 
     def __str__(self):
         return f"{self.sender.name}: {self.body[:40]}"
+
+
+class GeocoderUsage(models.Model):
+    """One row per UTC hour tallying live geocoder calls. Backs the rolling-window
+    daily-quota guard (sum over the trailing window) and doubles as a usage log for
+    capacity planning. Rows are kept indefinitely — one per hour is a trivial ~9k/year,
+    and the full history is what makes trend visibility useful."""
+
+    hour = models.DateTimeField(primary_key=True)  # UTC, truncated to the hour
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-hour"]
+
+    def __str__(self):
+        return f"{self.hour:%Y-%m-%d %H:00}Z × {self.count}"

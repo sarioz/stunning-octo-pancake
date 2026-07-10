@@ -1,18 +1,30 @@
+from datetime import timedelta
 from unittest.mock import patch
 
-from django.test import TestCase, override_settings
+from django.core.cache import cache
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from core.geocoding import (
+    GEOCODER_DAILY_BUDGET,
+    GEOCODER_WINDOW_HOURS,
     GeocodingError,
     LocationIQProvider,
     PlaceCandidate,
+    QuotaExceeded,
+    RateLimited,
     StubProvider,
+    TokenBucket,
+    _current_hour,
     _to_candidate,
     get_provider,
+    quota_available,
+    quota_used,
+    record_call,
     search_places,
 )
-from core.models import PlaceGranularity
+from core.models import GeocoderUsage, PlaceGranularity
 from .factories import make_user
 
 
@@ -130,6 +142,7 @@ class ProviderSelectionTests(TestCase):
 @override_settings(LOCATIONIQ_API_KEY="")
 class PlacesSearchViewTests(TestCase):
     def setUp(self):
+        cache.clear()  # the response cache is process-global; isolate each test
         self.user = make_user("seeker@example.com", "Sam Seeker")
 
     def login(self):
@@ -165,9 +178,37 @@ class PlacesSearchViewTests(TestCase):
         self.assertEqual(resp.status_code, 503)
         self.assertEqual(resp.json()["error"], "unavailable")
 
+    def test_rate_limited_returns_503(self):
+        self.login()
+        with patch("core.views.search_places", side_effect=RateLimited("x")):
+            resp = self.client.get(reverse("places_search"), {"q": "flushing"})
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.json()["error"], "rate_limited")
+
+    def test_quota_exhausted_returns_503(self):
+        self.login()
+        with patch("core.views.search_places", side_effect=QuotaExceeded("x")):
+            resp = self.client.get(reverse("places_search"), {"q": "flushing"})
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.json()["error"], "quota_exhausted")
+
+    def test_repeated_query_served_from_cache(self):
+        self.login()
+        with patch("core.views.search_places", return_value=[]) as sp:
+            self.client.get(reverse("places_search"), {"q": "brooklyn"})
+            self.client.get(reverse("places_search"), {"q": "brooklyn"})
+        self.assertEqual(sp.call_count, 1)  # second request hit the cache
+
 
 class LocationIQProviderTests(TestCase):
     """Exercise the live provider's request/parse path with the network mocked."""
+
+    def setUp(self):
+        # A generous bucket so the per-second throttle never interferes with these
+        # parse/error assertions (its own behavior is covered in TokenBucketTests).
+        patcher = patch("core.geocoding._BUCKET", TokenBucket(rate=1000, capacity=1000))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_maps_response_records(self):
         fake = [
@@ -188,3 +229,57 @@ class LocationIQProviderTests(TestCase):
         with patch("core.geocoding.requests.get", side_effect=requests.Timeout()):
             with self.assertRaises(GeocodingError):
                 provider.search("x")
+
+    def test_over_budget_raises_before_touching_network(self):
+        GeocoderUsage.objects.create(hour=_current_hour(), count=GEOCODER_DAILY_BUDGET)
+        provider = LocationIQProvider(api_key="k")
+        with patch("core.geocoding.requests.get") as get:
+            with self.assertRaises(QuotaExceeded):
+                provider.search("anything")
+            get.assert_not_called()  # quota spent → no upstream call
+
+
+class TokenBucketTests(SimpleTestCase):
+    """The per-second outbound throttle, driven by an injected clock."""
+
+    def test_depletes_then_refills_over_time(self):
+        now = [0.0]
+        bucket = TokenBucket(rate=2, capacity=2, clock=lambda: now[0])
+        self.assertTrue(bucket.try_acquire())
+        self.assertTrue(bucket.try_acquire())
+        self.assertFalse(bucket.try_acquire())  # burst spent
+        now[0] = 1.0  # a second later the bucket has refilled
+        self.assertTrue(bucket.try_acquire())
+
+    def test_refill_is_capped_at_capacity(self):
+        now = [0.0]
+        bucket = TokenBucket(rate=2, capacity=2, clock=lambda: now[0])
+        now[0] = 100.0  # long idle must not accrue more than capacity
+        self.assertTrue(bucket.try_acquire())
+        self.assertTrue(bucket.try_acquire())
+        self.assertFalse(bucket.try_acquire())
+
+
+class DailyQuotaTests(TestCase):
+    """The rolling-window daily budget backed by hourly tallies."""
+
+    def test_record_call_increments_current_hour_bucket(self):
+        record_call()
+        record_call()
+        row = GeocoderUsage.objects.get(hour=_current_hour())
+        self.assertEqual(row.count, 2)
+
+    def test_quota_used_sums_within_window(self):
+        GeocoderUsage.objects.create(hour=_current_hour(), count=10)
+        GeocoderUsage.objects.create(hour=_current_hour() - timedelta(hours=1), count=5)
+        self.assertEqual(quota_used(), 15)
+
+    def test_buckets_outside_window_are_excluded(self):
+        stale = _current_hour() - timedelta(hours=GEOCODER_WINDOW_HOURS + 1)
+        GeocoderUsage.objects.create(hour=stale, count=9999)
+        self.assertEqual(quota_used(), 0)
+        self.assertTrue(quota_available())
+
+    def test_quota_unavailable_at_budget(self):
+        GeocoderUsage.objects.create(hour=_current_hour(), count=GEOCODER_DAILY_BUDGET)
+        self.assertFalse(quota_available())
