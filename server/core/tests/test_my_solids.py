@@ -42,7 +42,34 @@ class MySolidsTests(TestCase):
         resp = self.client.get(reverse("my_solids"))
         self.assertContains(resp, "1</b> bid")
 
+    def test_open_ask_with_no_bids_has_no_review_button(self):
+        Solid.objects.create(asker=self.me, description="Nobody bid yet", location_mode="remote")
+        self.login(self.me)
+        resp = self.client.get(reverse("my_solids"))
+        self.assertNotContains(resp, "Review 0")
+        self.assertNotContains(resp, "0</b> bid")  # no "0 bids waiting" meta
+        self.assertContains(resp, "No bids yet")
+
     def test_other_user_does_not_see_my_ask(self):
         self.login(self.other)
         resp = self.client.get(reverse("my_solids"))
         self.assertNotContains(resp, "Fix my bike")
+
+    def test_released_helper_sees_view_not_message(self):
+        asker = make_user("a2@example.com", "Ann Asker")
+        helper = make_user("h2@example.com", "Hank Helper")
+        solid = Solid.objects.create(
+            asker=asker, description="Paint a fence",
+            location_mode="required", location_label="Queens",
+        )
+        bid = Bid.objects.create(solid=solid, bidder=helper)
+        # Asker chooses, then sends back to open — the conversation is now archived.
+        self.login(asker)
+        self.client.post(reverse("choose_bid", args=[bid.id]))
+        self.client.post(reverse("reopen_solid", args=[solid.id]))
+        self.client.logout()
+
+        self.login(helper)
+        resp = self.client.get(reverse("my_solids"))
+        self.assertContains(resp, "View conversation")
+        self.assertNotContains(resp, "💬 Message")  # no live-message affordance on a dead thread

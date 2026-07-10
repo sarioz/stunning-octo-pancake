@@ -100,9 +100,14 @@ def my_solids(request):
     # One lookup of the caller's conversations, keyed by the bid they anchor to,
     # so both asks and bids can link to a thread without per-row queries.
     convo_by_bid = {
-        c.bid_id: c.id
+        c.bid_id: c
         for c in Conversation.objects.filter(Q(asker=request.user) | Q(helper=request.user))
     }
+
+    def convo_info(bid_id):
+        # id + whether it's still writable, so the UI can label Message vs View conversation.
+        convo = convo_by_bid.get(bid_id)
+        return {"id": convo.id, "writable": convo.is_writable()} if convo else None
 
     status_rank = Case(
         When(status=SolidStatus.OPEN, then=0),
@@ -121,7 +126,7 @@ def my_solids(request):
         .order_by("status_rank", "-created_at")
     )
     ask_rows = [
-        {"solid": s, "pending_bids": s.pending_bids, "convo_id": convo_by_bid.get(s.chosen_bid_id)}
+        {"solid": s, "pending_bids": s.pending_bids, "convo": convo_info(s.chosen_bid_id)}
         for s in asks
     ]
 
@@ -130,7 +135,7 @@ def my_solids(request):
         .select_related("solid__asker")
         .order_by("-created_at")
     )
-    bid_rows = [{"bid": b, "convo_id": convo_by_bid.get(b.id)} for b in my_bids]
+    bid_rows = [{"bid": b, "convo": convo_info(b.id)} for b in my_bids]
 
     return render(request, "my_solids.html", {"ask_rows": ask_rows, "bid_rows": bid_rows})
 
@@ -160,7 +165,18 @@ def solid_detail(request, solid_id):
 
     context = {"solid": solid, "is_asker": is_asker}
     if is_asker:
-        context["bids"] = solid.bids.select_related("bidder").all()
+        # Chosen bid first (it's what the asker cares about), then the rest newest-first.
+        context["bids"] = (
+            solid.bids.select_related("bidder")
+            .annotate(
+                is_chosen=Case(
+                    When(pk=solid.chosen_bid_id, then=0),
+                    default=1,
+                    output_field=IntegerField(),
+                )
+            )
+            .order_by("is_chosen", "-created_at")
+        )
     else:
         my_bid = solid.bids.filter(bidder=request.user).first()
         context["my_bid"] = my_bid

@@ -75,3 +75,13 @@ class BidChooseFlowTests(TestCase):
         self.client.post(reverse("choose_bid", args=[bid.id]))
         resp = self.client.get(reverse("feed"))
         self.assertNotContains(resp, "Help me move a couch")
+
+    def test_chosen_bid_listed_first(self):
+        # Choose the older bid, which the default newest-first order would bury.
+        other = make_user("carla@example.com", "Carla Bidder")
+        old_bid = Bid.objects.create(solid=self.solid, bidder=self.bidder)
+        Bid.objects.create(solid=self.solid, bidder=other)  # newer
+        self.login(self.asker)
+        self.client.post(reverse("choose_bid", args=[old_bid.id]))
+        content = self.client.get(reverse("solid_detail", args=[self.solid.id])).content.decode()
+        self.assertLess(content.index(self.bidder.name), content.index(other.name))
