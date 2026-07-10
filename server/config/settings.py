@@ -88,6 +88,10 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "feed"
 LOGOUT_REDIRECT_URL = "landing"
 
+# Geocoding (see core/geocoding.py). With a key, the LocationIQ provider is used;
+# without one, a stub of recorded responses backs keyless dev + the test suite.
+LOCATIONIQ_API_KEY = os.environ.get("LOCATIONIQ_API_KEY", "")
+
 # Cookie hardening (matches the auth design; the full session policy —
 # absolute cap + sliding idle + per-user revoke + remember-me — is a follow-up).
 SESSION_COOKIE_HTTPONLY = True

@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 
 from .collectibles import earned_solids
 from .forms import BidForm, EditProfileForm, ResolveForm, SignupForm, SolidForm
+from .geocoding import GeocodingError, search_places
 from .models import (
     CONVERSATION_GRACE_DAYS,
     SOLID_DEFAULT_EXPIRY_DAYS,
@@ -54,6 +55,26 @@ def feed(request):
         .select_related("asker")
     )
     return render(request, "feed.html", {"solids": solids})
+
+
+@login_required
+def places_search(request):
+    """Autocomplete proxy for the place picker (profile home + solid location)."""
+    q = request.GET.get("q", "").strip()
+    if len(q) < 3:  # too short to be worth a geocoder round-trip
+        return JsonResponse({"places": []})
+    try:
+        candidates = search_places(q)
+    except GeocodingError:
+        return JsonResponse({"places": [], "error": "unavailable"}, status=503)
+    return JsonResponse(
+        {
+            "places": [
+                {"label": c.label, "lat": c.lat, "lon": c.lon, "granularity": c.granularity}
+                for c in candidates
+            ]
+        }
+    )
 
 
 @login_required

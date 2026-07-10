@@ -182,7 +182,7 @@ Advances the caller's `asker_last_read_at`/`helper_last_read_at` to now (clears 
 ## Places (geocoding support)
 
 ### `GET /places/search?q=` → `200`
-Autocomplete for location entry (profile home + solid location). Returns candidates: `{ label, point, granularity }`. Powers the private-point / derived-coarse-`home_label` split and the non-blocking "this area is broad — want to narrow it?" nudge (when `granularity` is coarser than `neighborhood`). Thin proxy over an external **geocoder** — **LocationIQ** (OSM-based, free tier) to start, swappable to a self-hosted **Photon** later behind this same endpoint; no data stored here. OSM data → ODbL attribution required.
+Autocomplete for location entry (profile home + solid location). Returns candidates: `{ label, point, granularity }`. Powers the private-point / derived-coarse-`home_label` split and the non-blocking "this area is broad — want to narrow it?" nudge (when `granularity` is coarser than `neighborhood`). **Region-level results (state/country/county) are excluded** — a selectable area must be finer than a US state; only `locality` and `neighborhood` candidates are returned. Thin proxy over an external **geocoder** — **LocationIQ** (OSM-based, free tier, `tag=place:*`) to start, swappable to a self-hosted **Photon** later behind this same endpoint; no data stored here. OSM data → ODbL attribution required.
 
 ---
 
