@@ -70,7 +70,14 @@ def places_search(request):
     return JsonResponse(
         {
             "places": [
-                {"label": c.label, "lat": c.lat, "lon": c.lon, "granularity": c.granularity}
+                {
+                    "display_name": c.display_name,
+                    "place_name": c.place_name,
+                    "coarse_label": c.coarse_label,
+                    "lat": c.lat,
+                    "lon": c.lon,
+                    "granularity": c.granularity,
+                }
                 for c in candidates
             ]
         }
