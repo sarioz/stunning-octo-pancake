@@ -3,9 +3,10 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.gis.geos import Point
 from django.utils import timezone
 
-from .models import SOLID_DEFAULT_EXPIRY_DAYS, Bid, Solid, User
+from .models import SOLID_DEFAULT_EXPIRY_DAYS, Bid, PlaceGranularity, Solid, User
 
 
 class SignupForm(forms.Form):
@@ -66,24 +67,55 @@ class SignupForm(forms.Form):
         )
 
 
-class EditProfileForm(forms.ModelForm):
+class HomePickerMixin(forms.Form):
+    """The place picker submits a structured pick as hidden fields; this validates
+    it (all-or-nothing, area finer than a state) and applies it to a User's home_*
+    columns, deriving the private point + the public coarse label."""
+
+    home_lat = forms.FloatField(required=False, widget=forms.HiddenInput)
+    home_lon = forms.FloatField(required=False, widget=forms.HiddenInput)
+    home_granularity = forms.CharField(required=False, widget=forms.HiddenInput)
+    home_place_name = forms.CharField(required=False, widget=forms.HiddenInput)
+    home_label = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    _SELECTABLE = (PlaceGranularity.NEIGHBORHOOD, PlaceGranularity.LOCALITY)
+
+    def clean(self):
+        cleaned = super().clean()
+        lat, lon = cleaned.get("home_lat"), cleaned.get("home_lon")
+        if (lat is None) != (lon is None):
+            raise forms.ValidationError("Pick a place from the suggestions.")
+        if lat is not None:
+            if cleaned.get("home_granularity") not in self._SELECTABLE:
+                raise forms.ValidationError("That area is too broad — choose a more specific place.")
+            if not cleaned.get("home_label"):
+                raise forms.ValidationError("Pick a place from the suggestions.")
+        return cleaned
+
+    def apply_home(self, user):
+        lat, lon = self.cleaned_data.get("home_lat"), self.cleaned_data.get("home_lon")
+        if lat is not None and lon is not None:
+            user.home_point = Point(lon, lat, srid=4326)  # PostGIS is (lon, lat)
+            user.home_place_name = self.cleaned_data.get("home_place_name") or None
+            user.home_granularity = self.cleaned_data.get("home_granularity") or None
+            user.home_label = self.cleaned_data.get("home_label") or None
+        else:
+            user.home_point = None
+            user.home_place_name = None
+            user.home_granularity = None
+            user.home_label = None
+
+
+class EditProfileForm(HomePickerMixin, forms.ModelForm):
     class Meta:
         model = User
-        fields = ["name", "home_label", "linkedin_url"]
-        labels = {
-            "name": "Display name",
-            "home_label": "Home area",
-            "linkedin_url": "LinkedIn URL",
-        }
-        help_texts = {
-            "home_label": "A region like “The Greater New York Area.” Shown on your public profile.",
-            "linkedin_url": "Optional. Shown on your public profile.",
-        }
+        fields = ["name", "linkedin_url"]
+        labels = {"name": "Display name", "linkedin_url": "LinkedIn URL"}
+        help_texts = {"linkedin_url": "Optional. Shown on your public profile."}
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        # Store blanks as NULL so the profile cleanly omits empty optional fields.
-        user.home_label = user.home_label or None
+        self.apply_home(user)
         user.linkedin_url = user.linkedin_url or None
         if commit:
             user.save()

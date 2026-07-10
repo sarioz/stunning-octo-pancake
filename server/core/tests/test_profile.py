@@ -61,29 +61,54 @@ class ProfileEditTests(TestCase):
         resp = self.client.get(reverse("edit_profile"))
         self.assertEqual(resp.status_code, 302)
 
-    def test_update_home_and_linkedin(self):
-        self.client.post(
-            reverse("edit_profile"),
-            {
-                "name": "Uma User",
-                "home_label": "The Greater Boston Area",
-                "linkedin_url": "https://linkedin.com/in/uma",
-            },
-        )
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.home_label, "The Greater Boston Area")
-        self.assertEqual(self.user.linkedin_url, "https://linkedin.com/in/uma")
-        prof = self.client.get(reverse("profile", args=[self.user.id]))
-        self.assertContains(prof, "The Greater Boston Area")
+    def _post(self, **overrides):
+        # A valid Midtown East pick (neighborhood → public "Manhattan"), overridable.
+        data = {
+            "name": "Uma User",
+            "home_lat": "40.7598219",
+            "home_lon": "-73.9724708",
+            "home_granularity": "neighborhood",
+            "home_place_name": "Midtown East",
+            "home_label": "Manhattan",
+            "linkedin_url": "",
+        }
+        data.update(overrides)
+        return self.client.post(reverse("edit_profile"), data)
 
-    def test_blank_optional_fields_store_null(self):
-        self.user.home_label = "somewhere"
-        self.user.linkedin_url = "https://example.com/x"
-        self.user.save()
-        self.client.post(
-            reverse("edit_profile"),
-            {"name": "Uma User", "home_label": "", "linkedin_url": ""},
-        )
+    def test_valid_pick_sets_point_and_derived_fields(self):
+        self._post(linkedin_url="https://linkedin.com/in/uma")
         self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.home_point)
+        self.assertAlmostEqual(self.user.home_point.y, 40.7598219, places=4)  # lat
+        self.assertAlmostEqual(self.user.home_point.x, -73.9724708, places=4)  # lon
+        self.assertEqual(self.user.home_place_name, "Midtown East")
+        self.assertEqual(self.user.home_granularity, "neighborhood")
+        self.assertEqual(self.user.home_label, "Manhattan")  # public coarse
+        self.assertEqual(self.user.linkedin_url, "https://linkedin.com/in/uma")
+
+    def test_profile_shows_only_public_coarse_label(self):
+        self._post()
+        prof = self.client.get(reverse("profile", args=[self.user.id]))
+        self.assertContains(prof, "Manhattan")
+        self.assertNotContains(prof, "Midtown East")  # precise place stays private
+
+    def test_clearing_home_nulls_all_fields(self):
+        self._post()
+        self._post(home_lat="", home_lon="", home_granularity="", home_place_name="", home_label="")
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.home_point)
         self.assertIsNone(self.user.home_label)
-        self.assertIsNone(self.user.linkedin_url)
+        self.assertIsNone(self.user.home_granularity)
+        self.assertIsNone(self.user.home_place_name)
+
+    def test_partial_pick_is_rejected(self):
+        resp = self._post(home_lon="")  # lat without lon
+        self.assertEqual(resp.status_code, 200)  # re-render, not redirect
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.home_point)
+
+    def test_region_granularity_is_rejected(self):
+        resp = self._post(home_granularity="region")
+        self.assertEqual(resp.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.home_point)

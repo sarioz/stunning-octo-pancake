@@ -132,6 +132,30 @@ def profile(request, user_id):
     )
 
 
+def _home_picker_from_user(user):
+    point = user.home_point
+    return {
+        "display": user.home_place_name or "",
+        "lat": point.y if point else "",
+        "lon": point.x if point else "",
+        "granularity": user.home_granularity or "",
+        "place_name": user.home_place_name or "",
+        "coarse_label": user.home_label or "",
+    }
+
+
+def _home_picker_from_post(data):
+    # Reflect the submitted pick back on an invalid POST so it isn't lost.
+    return {
+        "display": data.get("home_place_name", ""),
+        "lat": data.get("home_lat", ""),
+        "lon": data.get("home_lon", ""),
+        "granularity": data.get("home_granularity", ""),
+        "place_name": data.get("home_place_name", ""),
+        "coarse_label": data.get("home_label", ""),
+    }
+
+
 @login_required
 def edit_profile(request):
     if request.method == "POST":
@@ -140,9 +164,11 @@ def edit_profile(request):
             form.save()
             messages.success(request, "Profile updated.")
             return redirect("profile", user_id=request.user.id)
+        home_picker = _home_picker_from_post(request.POST)
     else:
         form = EditProfileForm(instance=request.user)
-    return render(request, "edit_profile.html", {"form": form})
+        home_picker = _home_picker_from_user(request.user)
+    return render(request, "edit_profile.html", {"form": form, "home_picker": home_picker})
 
 
 @login_required
