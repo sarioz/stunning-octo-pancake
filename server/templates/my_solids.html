@@ -19,6 +19,9 @@
     {% elif s.status == 'in_progress' %}<span>· with <b>{{ s.chosen_bid.bidder.name }}</b></span>
     {% elif s.status == 'resolved' %}<span>· <b>actual {{ s.actual_hours }}h</b></span><span>· completed by {{ s.chosen_bid.bidder.name }}</span>
     {% endif %}
+    {% if s.expires_soon %}<span class="warn">· ⏳ expires {{ s.expires_at|date:"M j" }}</span>
+    {% elif s.is_lapsed %}<span class="warn">· ⏳ expired — off the feed</span>
+    {% elif s.withdrawn_reason == 'expired' %}<span>· expired</span>{% endif %}
   </div>
   <div class="row" style="margin-top:14px; gap:10px;">
     {% if row.convo %}
@@ -29,13 +32,28 @@
       {% endif %}
     {% endif %}
     {% if s.status == 'open' %}
-      {% if row.pending_bids %}
-        <a class="btn sm" href="{% url 'solid_detail' s.id %}">Review {{ row.pending_bids }} bid{{ row.pending_bids|pluralize }} →</a>
+      {% if s.is_lapsed %}
+        <form method="post" action="{% url 'repost_solid' s.id %}">{% csrf_token %}
+          <button class="btn sm" type="submit">Repost</button>
+        </form>
       {% else %}
-        <span class="muted small">No bids yet</span>
+        {% if s.expires_soon %}
+        <form method="post" action="{% url 'extend_solid' s.id %}">{% csrf_token %}
+          <button class="btn sm" type="submit">Extend</button>
+        </form>
+        {% endif %}
+        {% if row.pending_bids %}
+          <a class="btn sm" href="{% url 'solid_detail' s.id %}">Review {{ row.pending_bids }} bid{{ row.pending_bids|pluralize }} →</a>
+        {% else %}
+          <span class="muted small">No bids yet</span>
+        {% endif %}
       {% endif %}
       <form method="post" action="{% url 'withdraw_solid' s.id %}" onsubmit="return confirm('Withdraw this solid? This can\'t be undone.');">{% csrf_token %}
         <button class="btn sm danger" type="submit">Withdraw</button>
+      </form>
+    {% elif s.can_repost %}
+      <form method="post" action="{% url 'repost_solid' s.id %}">{% csrf_token %}
+        <button class="btn sm" type="submit">Repost</button>
       </form>
     {% elif s.status == 'in_progress' %}
       <a class="btn sm green" href="{% url 'solid_detail' s.id %}">Mark resolved →</a>

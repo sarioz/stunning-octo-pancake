@@ -50,6 +50,7 @@ CREATE FUNCTION const_session_idle_default()   RETURNS interval IMMUTABLE LANGUA
 CREATE FUNCTION const_session_renew_throttle() RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '1 hour'   $$;  -- min gap between sliding renewal writes
 CREATE FUNCTION const_conversation_grace()     RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '2 days'   $$;  -- post-resolve read-only grace
 CREATE FUNCTION const_solid_default_expiry()   RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '30 days'  $$;  -- default ask lifetime
+CREATE FUNCTION const_solid_extend_window()    RETURNS interval IMMUTABLE LANGUAGE sql AS $$ SELECT interval '7 days'   $$;  -- how close to expiry before the owner can extend
 ```
 
 Referenced by `sessions` (idle/absolute expiry, renewal throttle), `conversations.grace_until`, and `solids.expires_at` (default lifetime).
@@ -366,6 +367,7 @@ Resolved during design:
 - **Bid terminal states** → distinct, for bookkeeping: `fulfilled` (happy path), `withdrawn_by_bidder`, `canceled_by_asker` (fall-through release), `ask_withdrawn` (whole solid withdrawn), `ask_resolved_by_another` (solid resolved with someone else). All keep the `(solid, bidder)` row, so no re-bid. *[applied]*
 - **Grace-window duration** → fixed at **2 days**, systemwide constant. *[applied]*
 - **Expiry behavior** → auto-withdraw `open` solids past `expires_at` (`withdrawn_reason = 'expired'`); `in_progress` solids are exempt. Expired solids stay in the owner's history and leave only the public feed. *[applied]*
+- **Expiry UX (extend before, repost after)** → an owner can **extend** an `open` ask (resets `expires_at` to `now() + const_solid_default_expiry()`, keeping the same solid + its bids) only while within `const_solid_extend_window()` of expiry — the same window that surfaces an "expiring soon" nudge, so the control stays off uncluttered cards until it's actionable. Once lapsed (past `expires_at`, whether or not the sweep has run yet), the only path is **repost**: clone the ask into a fresh `open` solid (new id/URL, default lifetime, no bids carried). Repost is likewise offered on terminal `withdrawn`/`resolved` asks. The lapsed-but-unswept limbo is presented as already-expired so behavior never flips on invisible sweep timing. *[applied]*
 - **Session lifetime** → sliding idle expiry (14d "remember me" / 12h otherwise) + hard 90-day absolute cap; hourly-throttled renewal; ID rotation + revoke-other-sessions on password change; step-up re-auth on sensitive actions. Durations centralized as `const_*` SQL constants (see Policy constants). *[applied]*
 
 Still open:

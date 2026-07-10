@@ -111,7 +111,7 @@ class SolidForm(forms.ModelForm):
         coerce=int,
         initial=str(SOLID_DEFAULT_EXPIRY_DAYS),
         label="Expires",
-        help_text="Open asks auto-close after this so the feed stays fresh. You can extend anytime.",
+        help_text="Open asks auto-close after this so the feed stays fresh. You can extend it as the date nears.",
     )
 
     class Meta:

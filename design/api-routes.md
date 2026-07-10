@@ -131,6 +131,12 @@ Asker-only. `in_progress` → `open`. The chosen bid → `canceled_by_asker`, `c
 ### `POST /solids/{id}/resolve` → `200` — **transition** (happy path)
 Asker-only. Body: `actual_hours` (required — set immediately before resolving). `in_progress` → `resolved`. The chosen bid → `fulfilled`; every other still-`pending` bid → `ask_resolved_by_another`; the conversation's `grace_until = resolved_at + const_conversation_grace()`. `409` unless `in_progress`; `400` if `actual_hours` missing.
 
+### `POST /solids/{id}/extend` → `200`
+Asker-only. Resets `expires_at = now() + const_solid_default_expiry()`, keeping the same solid and its bids. Allowed only while `open` **and** within `const_solid_extend_window()` of expiry (the same window that surfaces the "expiring soon" nudge); `403` if not owner, `409` once lapsed or not `open` (repost instead). No state change.
+
+### `POST /solids/{id}/repost` → `201`
+Asker-only. Clones a lapsed (past `expires_at`) or terminal (`withdrawn`/`resolved`) ask into a **new** `open` solid — same description/size/location, fresh id/URL, default lifetime, **no bids carried**. `403` if not owner; `409` if the source is still active (not lapsed/terminal). Returns the new solid.
+
 ### `GET /solids/{id}/bids` → `200`
 Asker-only list of bids on their solid (each with bidder public identity, `note`, `status`). `403` otherwise.
 
@@ -192,7 +198,9 @@ Every state-machine transition, its route, and its side effects — including cr
 | solid | `in_progress → open` (bidder bails) | `POST /bids/{id}/withdraw` | bid → `withdrawn_by_bidder`; clear `chosen_bid_id`; archive conversation |
 | solid | `in_progress → resolved` | `POST /solids/{id}/resolve` | record `actual_hours`; chosen bid → `fulfilled`; other pending → `ask_resolved_by_another`; set `grace_until` |
 | solid | `open`/`in_progress → withdrawn` | `POST /solids/{id}/withdraw` | `withdrawn_reason='asker'`; non-terminal bids → `ask_withdrawn`; archive conversation |
-| solid | `open → withdrawn` (expiry) | *sweep job (no endpoint)* | `withdrawn_reason='expired'` past `expires_at` |
+| solid | `open → withdrawn` (expiry) | *sweep job (no endpoint)* | `withdrawn_reason='expired'` past `expires_at`; non-terminal bids → `ask_withdrawn` |
+| solid | `open → open` (extend) | `POST /solids/{id}/extend` | push `expires_at`; only within `const_solid_extend_window()`; no status change |
+| solid | `∅ → open` (repost) | `POST /solids/{id}/repost` | clone a lapsed/terminal ask into a fresh `open` solid; no bids carried |
 | bid | `∅ → pending` (created) | `POST /solids/{id}/bids` | new bid; starts `pending` |
 | bid | `pending → chosen` | `POST /bids/{id}/choose` | (drives solid → `in_progress`) |
 | bid | `pending/chosen → withdrawn_by_bidder` | `POST /bids/{id}/withdraw` | `ended_at`; if it was chosen, solid → `open` |

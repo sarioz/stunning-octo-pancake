@@ -11,6 +11,9 @@ from django.utils import timezone
 
 # Policy constants (mirror the const_* SQL functions in design/data-model.md).
 SOLID_DEFAULT_EXPIRY_DAYS = 30
+# How close to expires_at an open ask must be before the owner can extend it (and
+# sees an "expiring soon" nudge). Before this window there's nothing to act on.
+SOLID_EXTEND_WINDOW_DAYS = 7
 CONVERSATION_GRACE_DAYS = 2
 
 
@@ -169,6 +172,28 @@ class Solid(models.Model):
     def status_pill(self):
         # CSS pill modifier for this status (the in_progress value maps to `.pill.progress`).
         return "progress" if self.status == SolidStatus.IN_PROGRESS else self.status
+
+    @property
+    def expires_soon(self):
+        """Open and inside the extend window (not yet lapsed): show Extend + a nudge."""
+        if self.status != SolidStatus.OPEN or self.expires_at is None:
+            return False
+        now = timezone.now()
+        return now < self.expires_at <= now + timedelta(days=SOLID_EXTEND_WINDOW_DAYS)
+
+    @property
+    def is_lapsed(self):
+        """Open but past expires_at — off the feed, awaiting the sweep. Treated as expired."""
+        return (
+            self.status == SolidStatus.OPEN
+            and self.expires_at is not None
+            and self.expires_at <= timezone.now()
+        )
+
+    @property
+    def can_repost(self):
+        """A fresh clone can be posted from a terminal ask, or one already lapsed."""
+        return self.status in (SolidStatus.WITHDRAWN, SolidStatus.RESOLVED) or self.is_lapsed
 
     def __str__(self):
         return self.description[:60]

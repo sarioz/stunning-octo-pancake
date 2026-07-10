@@ -27,6 +27,12 @@
 {% endif %}
 
 {% if is_asker %}
+  {% if solid.expires_soon %}
+    <p class="banner">⏳ This ask closes {{ solid.expires_at|date:"M j" }}. Extend it to keep it on the feed.</p>
+  {% elif solid.is_lapsed %}
+    <p class="banner">⏳ This ask has expired and left the feed. Repost it as a fresh ask.</p>
+  {% endif %}
+
   {% if solid.status == 'in_progress' %}
     <div class="card">
       <h3>Mark resolved</h3>
@@ -41,6 +47,15 @@
 
   {% if solid.status == 'open' or solid.status == 'in_progress' %}
     <div class="row" style="gap:10px; margin-bottom:16px;">
+      {% if solid.is_lapsed %}
+      <form method="post" action="{% url 'repost_solid' solid.id %}">{% csrf_token %}
+        <button class="btn sm" type="submit">Repost</button>
+      </form>
+      {% elif solid.expires_soon %}
+      <form method="post" action="{% url 'extend_solid' solid.id %}">{% csrf_token %}
+        <button class="btn sm" type="submit">Extend</button>
+      </form>
+      {% endif %}
       {% if solid.status == 'in_progress' %}
       <form method="post" action="{% url 'reopen_solid' solid.id %}" onsubmit="return confirm('Send this back to open? The chosen helper will be released.');">{% csrf_token %}
         <button class="btn sm grey" type="submit">Send back to open</button>
@@ -48,6 +63,12 @@
       {% endif %}
       <form method="post" action="{% url 'withdraw_solid' solid.id %}" onsubmit="return confirm('Withdraw this solid? This can\'t be undone.');">{% csrf_token %}
         <button class="btn sm danger" type="submit">Withdraw</button>
+      </form>
+    </div>
+  {% elif solid.can_repost %}
+    <div class="row" style="gap:10px; margin-bottom:16px;">
+      <form method="post" action="{% url 'repost_solid' solid.id %}">{% csrf_token %}
+        <button class="btn sm" type="submit">Repost this ask</button>
       </form>
     </div>
   {% endif %}
