@@ -149,9 +149,13 @@ def _home_picker_from_user(user):
 
 
 def _picker_from_post(data, prefix):
-    # Reflect the submitted pick back on an invalid POST so it isn't lost.
+    # Reflect the submitted pick (or the raw typed text) back on an invalid POST.
     return {
-        "display": data.get(f"{prefix}_display_name") or data.get(f"{prefix}_place_name", ""),
+        "display": (
+            data.get(f"{prefix}_display_name")
+            or data.get(f"{prefix}_place_name")
+            or data.get(f"{prefix}_query", "")
+        ),
         "lat": data.get(f"{prefix}_lat", ""),
         "lon": data.get(f"{prefix}_lon", ""),
         "granularity": data.get(f"{prefix}_granularity", ""),

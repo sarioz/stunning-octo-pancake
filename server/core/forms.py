@@ -46,10 +46,16 @@ class HomePickerMixin(forms.Form):
     home_granularity = forms.CharField(required=False, widget=forms.HiddenInput)
     home_display_name = forms.CharField(required=False, widget=forms.HiddenInput)
     home_label = forms.CharField(required=False, widget=forms.HiddenInput)
+    home_query = forms.CharField(required=False)  # the visible box text (rendered by the partial)
 
     def clean(self):
         cleaned = super().clean()
         self._home_point = clean_place_pick(cleaned, "home")
+        # Typed something but never selected a suggestion: don't silently drop it.
+        if self._home_point is None and (cleaned.get("home_query") or "").strip():
+            raise forms.ValidationError(
+                "Pick your home from the suggestions, or clear the box to remove it."
+            )
         return cleaned
 
     def apply_home(self, user):

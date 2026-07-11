@@ -7,7 +7,8 @@ just areas), and picker (dict with the current stored values).
      data-endpoint="{% url 'places_search' %}"
      data-allow-addresses="{{ allow_addresses|yesno:'1,0' }}">
   <label for="{{ prefix }}_search">{{ label }}</label>
-  <input type="text" id="{{ prefix }}_search" class="place-search" autocomplete="off"
+  <input type="text" id="{{ prefix }}_search" name="{{ prefix }}_query" class="place-search"
+         autocomplete="off"
          placeholder="{% if allow_addresses %}Start typing an address or area…{% else %}Start typing an area…{% endif %}"
          value="{{ picker.display|default:'' }}">
   <ul class="place-results" hidden></ul>

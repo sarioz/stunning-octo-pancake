@@ -100,6 +100,20 @@ class ProfileEditTests(TestCase):
         self.assertContains(resp, self.ADDRESS)  # the exact pick, ready to edit
         self.assertContains(resp, 'value="Midtown South, Manhattan"')  # home_label hidden
 
+    def test_typed_but_unpicked_home_is_rejected(self):
+        self._post()  # start with a saved home
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.home_point)
+        # Now type text but select nothing (empty hidden fields, non-empty box).
+        resp = self._post(
+            home_lat="", home_lon="", home_granularity="",
+            home_display_name="", home_label="", home_query="365 Fifth Ave (unresolved)",
+        )
+        self.assertEqual(resp.status_code, 200)  # re-render with error, not redirect
+        self.assertContains(resp, "Pick your home from the suggestions")
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.home_point)  # existing home preserved, not nulled
+
     def test_clearing_home_nulls_all_fields(self):
         self._post()
         self._post(home_lat="", home_lon="", home_granularity="", home_display_name="", home_label="")
