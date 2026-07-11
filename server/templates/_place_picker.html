@@ -1,5 +1,7 @@
-{# Reusable place picker. Params: prefix (hidden-field name prefix, e.g. "home"),
-   label, optional help_text, and picker (dict with the current stored values). #}
+{% comment %}
+Reusable place picker. Params: prefix (hidden-field name prefix, e.g. "home"),
+label, optional help_text, and picker (dict with the current stored values).
+{% endcomment %}
 <div class="place-picker" data-place-picker data-prefix="{{ prefix }}"
      data-endpoint="{% url 'places_search' %}">
   <label for="{{ prefix }}_search">{{ label }}</label>
