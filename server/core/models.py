@@ -7,6 +7,7 @@ from django.contrib.auth.models import (
     PermissionsMixin,
 )
 from django.contrib.gis.db import models
+from django.contrib.postgres.indexes import GistIndex
 from django.utils import timezone
 
 # Policy constants (mirror the const_* SQL functions in design/data-model.md).
@@ -134,7 +135,11 @@ class Solid(models.Model):
     location_mode = models.CharField(
         max_length=12, choices=LocationMode, default=LocationMode.REMOTE
     )
-    location_point = models.PointField(geography=True, null=True, blank=True)  # PRIVATE (start)
+    # Proximity search only ever touches open solids, so the spatial index is
+    # partial (see Meta.indexes) rather than the default full GiST on every row.
+    location_point = models.PointField(
+        geography=True, null=True, blank=True, spatial_index=False
+    )  # PRIVATE (start)
     location_label = models.CharField(max_length=200, null=True, blank=True)  # PUBLIC coarse
     location_granularity = models.CharField(
         max_length=20, choices=PlaceGranularity, null=True, blank=True
@@ -165,6 +170,15 @@ class Solid(models.Model):
                 condition=~models.Q(status=SolidStatus.RESOLVED)
                 | models.Q(actual_hours__isnull=False),
                 name="resolved_requires_hours",
+            ),
+        ]
+        indexes = [
+            # Proximity search runs only over open solids; a partial GiST index
+            # keeps it small and fast (mirrors data-model.md's search strategy).
+            GistIndex(
+                fields=["location_point"],
+                condition=models.Q(status=SolidStatus.OPEN),
+                name="solids_open_location_gix",
             ),
         ]
 

@@ -1,8 +1,11 @@
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.contrib.gis.db.models.functions import Distance as GeoDistance
+from django.contrib.gis.measure import D
 from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, F, IntegerField, Q, Sum, When
 from django.http import Http404, HttpResponseForbidden, JsonResponse
@@ -28,12 +31,20 @@ from .models import (
     Bid,
     BidStatus,
     Conversation,
+    LocationMode,
     Message,
     Solid,
     SolidStatus,
     User,
     WithdrawnReason,
 )
+
+
+# Feed filter presets (miles / person-hours) mirrored from mockups/feed.html.
+METERS_PER_MILE = 1609.344
+FEED_RADIUS_PRESETS_MI = (5, 10, 25, 50)
+FEED_DEFAULT_RADIUS_MI = 50
+FEED_HOURS_PRESETS = (1, 3, 6, 12)
 
 
 def landing(request):
@@ -56,15 +67,92 @@ def signup(request):
     return render(request, "signup.html", {"form": form, "home_picker": home_picker})
 
 
+def _feed_include_remote(request):
+    """Whether to include remote solids. A fresh load (no filter submitted) defaults
+    to on; once the form is submitted, an unchecked box omits the param entirely."""
+    if request.GET.get("filtered") != "1":
+        return True
+    return request.GET.get("remote") == "1"
+
+
+def _feed_radius_mi(request):
+    """Selected max distance in miles, or None for 'No in-person solids'."""
+    raw = request.GET.get("radius")
+    if raw is None:  # fresh load
+        return FEED_DEFAULT_RADIUS_MI
+    if raw in ("", "none"):
+        return None
+    try:
+        val = int(raw)
+    except ValueError:
+        return FEED_DEFAULT_RADIUS_MI
+    return val if val in FEED_RADIUS_PRESETS_MI else FEED_DEFAULT_RADIUS_MI
+
+
+def _feed_max_hours(request):
+    """Selected size cap in person-hours, or None for 'Any'."""
+    raw = request.GET.get("max_hours", "").strip()
+    if not raw:
+        return None
+    try:
+        return Decimal(raw)
+    except (InvalidOperation, ValueError):
+        return None
+
+
 @login_required
 def feed(request):
     now = timezone.now()
-    solids = (
-        Solid.objects.filter(status="open")
+    home = request.user.home_point
+
+    include_remote = _feed_include_remote(request)
+    radius_mi = _feed_radius_mi(request)
+    max_hours = _feed_max_hours(request)
+
+    base = (
+        Solid.objects.filter(status=SolidStatus.OPEN)
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+        .exclude(asker=request.user)  # your own asks live under "My solids"
         .select_related("asker")
     )
-    return render(request, "feed.html", {"solids": solids})
+    if max_hours is not None:
+        base = base.filter(size_hours__lte=max_hours)
+
+    if home is None:
+        # No home_point → nothing to measure against: show every open ask
+        # (no distances, no distance filter) and nudge them to set a home.
+        solids = base.order_by("-created_at")
+    else:
+        base = base.annotate(distance=GeoDistance("location_point", home))
+        loc_q = Q()
+        if include_remote:
+            loc_q |= Q(location_mode=LocationMode.REMOTE)
+        if radius_mi is not None:
+            loc_q |= Q(
+                location_point__isnull=False,
+                location_point__dwithin=(home, D(m=radius_mi * METERS_PER_MILE)),
+            )
+        if not loc_q:  # neither remote nor in-person requested → nothing to show
+            solids = base.none()
+        else:
+            # Remote (null distance) first, then in-person by ascending distance.
+            solids = base.filter(loc_q).order_by(
+                F("distance").asc(nulls_first=True), "-created_at"
+            )
+
+    return render(
+        request,
+        "feed.html",
+        {
+            "solids": solids,
+            "nudge_home": home is None,
+            "include_remote": include_remote,
+            "radius_mi": radius_mi,
+            "max_hours": max_hours,
+            "radius_presets": FEED_RADIUS_PRESETS_MI,
+            "hours_presets": FEED_HOURS_PRESETS,
+        },
+    )
 
 
 def places_search(request):

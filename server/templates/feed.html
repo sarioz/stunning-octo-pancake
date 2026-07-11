@@ -5,6 +5,43 @@
   <h1>Open solids</h1>
   <a class="btn" href="{% url 'new_solid' %}">Ask for a solid →</a>
 </div>
+
+{% if nudge_home %}
+<p class="banner">📍 <a href="{% url 'edit_profile' %}">Set your home location</a> to sort in-person solids by how close they are and filter by distance. Until then you're seeing every open ask.</p>
+{% endif %}
+
+<form method="get" class="card" style="margin-top:14px;">
+  <input type="hidden" name="filtered" value="1">
+  <div class="row" style="flex-wrap:wrap; gap:14px;">
+    <div style="flex:1; min-width:150px;">
+      <label style="margin-top:0;" for="radius">Max distance</label>
+      <select name="radius" id="radius"{% if nudge_home %} disabled{% endif %}>
+        <option value="none"{% if radius_mi is None %} selected{% endif %}>No in-person solids</option>
+        {% for mi in radius_presets %}
+        <option value="{{ mi }}"{% if radius_mi == mi %} selected{% endif %}>{{ mi }} miles</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="flex:1; min-width:150px;">
+      <label style="margin-top:0;" for="max_hours">Size (max hours)</label>
+      <select name="max_hours" id="max_hours">
+        <option value="">Any</option>
+        {% for h in hours_presets %}
+        <option value="{{ h }}"{% if max_hours == h %} selected{% endif %}>≤ {{ h }} hour{{ h|pluralize }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="align-self:flex-end;">
+      <button class="btn" type="submit">Filter</button>
+    </div>
+  </div>
+  <div class="check" style="margin-top:12px;">
+    <input type="checkbox" name="remote" value="1" id="remote"{% if include_remote %} checked{% endif %}>
+    <label for="remote" style="margin:0; font-weight:600;">Include remote solids <span class="muted small">— fulfillable from anywhere, so the distance filter doesn't apply to them</span></label>
+  </div>
+  <div class="hint" style="margin-top:8px;">Showing <b>open</b> solids only · in-person solids sorted by proximity. The distance filter limits in-person solids; remote solids show only when the box above is ticked.</div>
+</form>
+
 {% for s in solids %}
 <div class="card">
   <div class="row spread">
@@ -15,10 +52,11 @@
     <a class="row" style="gap:7px; color:inherit; text-decoration:none;" href="{% url 'profile' s.asker.id %}">{% include "_avatar.html" with user=s.asker %} {{ s.asker.name }}</a>
     {% if s.size_hours %}<span class="pill tag">~{{ s.size_hours }}h</span>{% endif %}
     {% if s.location_mode == 'remote' %}<span class="pill remote">🌐 Remote</span>{% elif s.location_label %}<span class="pill remote">📍 {{ s.location_label }}</span>{% endif %}
+    {% if s.distance %}<span>· {{ s.distance.mi|floatformat:1 }} mi away</span>{% endif %}
     {% if s.expires_at %}<span class="pill tag">⏳ until {{ s.expires_at|date:"M j" }}</span>{% endif %}
   </div>
 </div>
 {% empty %}
-<p class="muted">No open solids yet. <a href="{% url 'new_solid' %}">Post the first one.</a></p>
+<p class="muted">No open solids match these filters. <a href="{% url 'feed' %}">Reset filters</a> or <a href="{% url 'new_solid' %}">post one</a>.</p>
 {% endfor %}
 {% endblock %}
