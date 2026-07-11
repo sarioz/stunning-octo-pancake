@@ -40,6 +40,11 @@ class NewSolidLocationTests(TestCase):
         pick.update(overrides)
         return self._post(**pick)
 
+    def test_form_defaults_to_in_person(self):
+        # Required-by-default: a mis-set remote favor is silent; in-person self-corrects.
+        resp = self.client.get(reverse("new_solid"))
+        self.assertEqual(resp.context["form"]["location_mode"].value(), "required")
+
     def test_remote_solid_stores_no_location(self):
         resp = self._post()
         self.assertRedirects(resp, reverse("feed"))

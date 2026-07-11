@@ -175,12 +175,21 @@ class SolidForm(forms.ModelForm):
             "description": forms.Textarea(attrs={"rows": 3}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Default the *form* to in-person: a mis-set remote favor is silent, whereas a
+        # mis-set in-person one self-corrects (the required-location error prompts the
+        # switch to Remote). The model default stays remote for programmatic creation.
+        self.fields["location_mode"].initial = LocationMode.REQUIRED
+
     def clean(self):
         cleaned = super().clean()
         self._location_point = clean_place_pick(cleaned, "location")
         # An in-person solid needs a start point; a remote one ignores any pick.
         if cleaned.get("location_mode") != LocationMode.REMOTE and self._location_point is None:
-            raise forms.ValidationError("Add a start location for an in-person solid.")
+            raise forms.ValidationError(
+                "Add a start location, or switch to Remote if this favor isn't in person."
+            )
         return cleaned
 
     def save(self, commit=True):
