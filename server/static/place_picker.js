@@ -11,12 +11,13 @@
   function initPicker(root) {
     var prefix = root.dataset.prefix;
     var endpoint = root.dataset.endpoint;
+    var allowAddresses = root.dataset.allowAddresses === "1";
     var input = root.querySelector(".place-search");
     var results = root.querySelector(".place-results");
     var status = root.querySelector(".place-status");
     var hint = root.querySelector(".place-hint");
     var hidden = {};
-    ["lat", "lon", "granularity", "place_name", "label"].forEach(function (k) {
+    ["lat", "lon", "granularity", "place_name", "display_name", "label"].forEach(function (k) {
       hidden[k] = root.querySelector('input[name="' + prefix + "_" + k + '"]');
     });
 
@@ -48,6 +49,7 @@
       hidden.lon.value = place.lon;
       hidden.granularity.value = place.granularity;
       hidden.place_name.value = place.place_name;
+      hidden.display_name.value = place.display_name;
       hidden.label.value = place.coarse_label;
       input.value = place.display_name;
       closeList();
@@ -94,9 +96,8 @@
     function fetchPlaces(q) {
       if (memo[q]) { render(memo[q]); return; }
       setStatus("Searching…");
-      fetch(endpoint + "?q=" + encodeURIComponent(q), {
-        headers: { "X-Requested-With": "XMLHttpRequest" },
-      })
+      var url = endpoint + "?q=" + encodeURIComponent(q) + (allowAddresses ? "&addresses=1" : "");
+      fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" } })
         .then(function (resp) {
           if (!resp.ok) throw new Error("unavailable");
           return resp.json();

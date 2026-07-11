@@ -65,8 +65,8 @@ class CoarseLabelTests(TestCase):
     def _label(self, record):
         return _to_candidate(record).coarse_label
 
-    def test_urban_neighborhood_coarsens_to_borough(self):
-        # A neighborhood steps up to its borough (suburb), not the whole city.
+    def test_urban_neighborhood_keeps_its_name_with_borough(self):
+        # An area that is itself a neighborhood keeps its name, plus the borough.
         rec = {
             "type": "neighbourhood", "lat": "40.75", "lon": "-73.97",
             "display_name": "Midtown East, Manhattan, New York, New York, 10022, USA",
@@ -74,7 +74,19 @@ class CoarseLabelTests(TestCase):
             "address": {"name": "Midtown East", "suburb": "Manhattan",
                         "city": "New York", "state": "New York"},
         }
-        self.assertEqual(self._label(rec), "Manhattan")
+        self.assertEqual(self._label(rec), "Midtown East, Manhattan")
+
+    def test_address_pairs_neighbourhood_with_borough(self):
+        # A street address keeps its neighborhood for usefulness, borough for context.
+        rec = {
+            "type": "university", "lat": "40.7485", "lon": "-73.9836",
+            "display_name": "CUNY, 365, 5th Avenue, Midtown South, Manhattan, New York, USA",
+            "display_place": "CUNY",
+            "address": {"name": "CUNY", "house_number": "365", "road": "5th Avenue",
+                        "neighbourhood": "Midtown South", "suburb": "Manhattan",
+                        "city": "New York", "state": "New York"},
+        }
+        self.assertEqual(self._label(rec), "Midtown South, Manhattan")
 
     def test_suburban_town_shows_its_own_municipality(self):
         rec = {
@@ -96,15 +108,15 @@ class CoarseLabelTests(TestCase):
         }
         self.assertEqual(self._label(rec), "Andes")
 
-    def test_rural_hamlet_without_city_falls_back_to_county(self):
-        # Defensive: a sparse rural address (no suburb/city/town/village) → county.
+    def test_rural_hamlet_context_falls_back_to_county(self):
+        # Sparse rural area (no suburb/city/town/village): context falls back to county.
         rec = {
             "type": "hamlet", "lat": "44.0", "lon": "-73.9",
             "display_name": "Wolf Hollow, Essex County, New York, USA",
             "display_place": "Wolf Hollow",
             "address": {"name": "Wolf Hollow", "county": "Essex County", "state": "New York"},
         }
-        self.assertEqual(self._label(rec), "Essex County")
+        self.assertEqual(self._label(rec), "Wolf Hollow, Essex County")
 
     def test_falls_back_to_place_name_when_address_empty(self):
         rec = {"type": "city", "lat": "1", "lon": "2",
@@ -129,6 +141,17 @@ class ProviderSelectionTests(TestCase):
 
     def test_stub_returns_empty_for_no_match(self):
         self.assertEqual(search_places("antarctica"), [])
+
+    def test_areas_mode_excludes_street_address(self):
+        results = search_places("5th Avenue")  # areas-only (default)
+        self.assertFalse(any("365" in r.display_name for r in results))
+
+    def test_address_mode_includes_street_address_with_coarse_label(self):
+        results = search_places("5th Avenue", include_addresses=True)
+        addr = [r for r in results if "365, 5th Avenue" in r.display_name]
+        self.assertTrue(addr)
+        # Public label hides the street but keeps the useful neighborhood + borough.
+        self.assertEqual(addr[0].coarse_label, "Midtown South, Manhattan")
 
     def test_region_results_are_excluded(self):
         # A pickable area must be finer than a state: region-level results drop out.
@@ -164,7 +187,7 @@ class PlacesSearchViewTests(TestCase):
         )
         self.assertIn("Flushing", places[0]["display_name"])
         self.assertEqual(places[0]["place_name"], "Flushing")
-        self.assertEqual(places[0]["coarse_label"], "Queens")  # neighborhood → borough
+        self.assertEqual(places[0]["coarse_label"], "Flushing, Queens")  # neighborhood + borough
 
     def test_short_query_skips_geocoder(self):
         self.login()
@@ -198,6 +221,20 @@ class PlacesSearchViewTests(TestCase):
             self.client.get(reverse("places_search"), {"q": "brooklyn"})
             self.client.get(reverse("places_search"), {"q": "brooklyn"})
         self.assertEqual(sp.call_count, 1)  # second request hit the cache
+
+    def test_addresses_flag_reaches_geocoder(self):
+        self.login()
+        with patch("core.views.search_places", return_value=[]) as sp:
+            self.client.get(reverse("places_search"), {"q": "5th avenue", "addresses": "1"})
+        _, kwargs = sp.call_args
+        self.assertTrue(kwargs["include_addresses"])
+
+    def test_area_and_address_modes_cache_separately(self):
+        self.login()
+        with patch("core.views.search_places", return_value=[]) as sp:
+            self.client.get(reverse("places_search"), {"q": "5th avenue"})
+            self.client.get(reverse("places_search"), {"q": "5th avenue", "addresses": "1"})
+        self.assertEqual(sp.call_count, 2)  # different modes, different cache keys
 
 
 class LocationIQProviderTests(TestCase):

@@ -35,7 +35,7 @@ class NewSolidLocationTests(TestCase):
             "location_lon": "-73.9724708",
             "location_granularity": "neighborhood",
             "location_place_name": "Midtown East",
-            "location_label": "Manhattan",
+            "location_label": "Midtown East, Manhattan",
         }
         pick.update(overrides)
         return self._post(**pick)
@@ -61,8 +61,25 @@ class NewSolidLocationTests(TestCase):
         self.assertIsNotNone(solid.location_point)
         self.assertAlmostEqual(solid.location_point.y, 40.7598219, places=4)  # lat
         self.assertAlmostEqual(solid.location_point.x, -73.9724708, places=4)  # lon
-        self.assertEqual(solid.location_label, "Manhattan")  # public coarse
+        self.assertEqual(solid.location_label, "Midtown East, Manhattan")  # public coarse
         self.assertEqual(solid.location_granularity, "neighborhood")
+
+    def test_address_pick_stores_precise_note_privately(self):
+        precise = "365, 5th Avenue, Midtown South, Manhattan, New York, New York, 10016, USA"
+        resp = self._post(
+            location_mode="required",
+            location_lat="40.74851885",
+            location_lon="-73.98363927",
+            location_granularity="neighborhood",
+            location_place_name="CUNY Graduate School and University Center",
+            location_display_name=precise,
+            location_label="Midtown South, Manhattan",
+        )
+        self.assertRedirects(resp, reverse("feed"))
+        solid = Solid.objects.get(asker=self.user)
+        self.assertEqual(solid.location_label, "Midtown South, Manhattan")  # public coarse
+        self.assertEqual(solid.location_precise_note, precise)  # private, chosen-helper only
+        self.assertIsNotNone(solid.location_point)
 
     def test_in_person_without_location_is_rejected(self):
         resp = self._post(location_mode="required")  # no pick

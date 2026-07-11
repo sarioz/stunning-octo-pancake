@@ -135,17 +135,27 @@ _GRANULARITY_BY_TYPE = {
 }
 
 
-def _coarse_label(address, granularity, fallback):
-    """The PUBLIC label, one step coarser than the pick: a neighborhood coarsens
-    to its borough/city, a locality shows its own municipality. Never a doorstep."""
+def _coarse_label(address, granularity, place_name):
+    """The PUBLIC label: a neighborhood-level name plus its borough/city for
+    context (e.g. "Midtown South, Manhattan"). Coarse enough to hide a doorstep,
+    but never coarser than the neighborhood — "Manhattan" alone isn't useful.
+
+    The neighborhood name comes from the `neighbourhood` field for a street address
+    (whose own name is the building), or from the pick's own name for an area that
+    is itself a neighborhood. A locality pick just shows its municipality."""
     if granularity == str(PlaceGranularity.NEIGHBORHOOD):
-        chain = ("suburb", "city", "town", "village", "county", "state")
+        context_chain = ("suburb", "city", "town", "village", "county", "state")
     else:  # locality
-        chain = ("city", "town", "village", "county", "state")
-    for key in chain:
-        if address.get(key):
-            return address[key]
-    return fallback
+        context_chain = ("city", "town", "village", "county", "state")
+    context = next((address[k] for k in context_chain if address.get(k)), None)
+    local = address.get("neighbourhood")
+    if not local and granularity == str(PlaceGranularity.NEIGHBORHOOD) and not address.get(
+        "house_number"
+    ):
+        local = place_name  # the pick is itself a neighborhood — keep its name
+    if local and context and local != context:
+        return f"{local}, {context}"
+    return local or context or place_name
 
 
 def _to_candidate(item):
@@ -167,14 +177,20 @@ def _to_candidate(item):
     )
 
 
+def _is_address_record(item):
+    """A street-level result (has a house number) vs. an area."""
+    return bool((item.get("address") or {}).get("house_number"))
+
+
 class GeocodingProvider:
-    def search(self, q):
+    def search(self, q, include_addresses=False):
         raise NotImplementedError
 
 
 class LocationIQProvider(GeocodingProvider):
-    """Live LocationIQ autocomplete. Restricted to place-type results (no
-    street addresses) — we only ever want an area, not a doorstep."""
+    """Live LocationIQ autocomplete. Areas only by default (``tag=place:*`` — no
+    doorsteps); ``include_addresses`` lifts that so a precise street address can be
+    picked (used for a solid's start point, not for home)."""
 
     # Region-pinned host for now (vs the global api.locationiq.com); swap if needed.
     ENDPOINT = "https://us1.locationiq.com/v1/autocomplete"
@@ -183,24 +199,17 @@ class LocationIQProvider(GeocodingProvider):
         self.api_key = api_key
         self.timeout = timeout
 
-    def search(self, q):
+    def search(self, q, include_addresses=False):
         if not _BUCKET.try_acquire():
             raise RateLimited("geocoder outbound rate limit")
         if not quota_available():
             raise QuotaExceeded("geocoder daily budget spent")
         record_call()  # about to hit the network — this counts against the budget
+        params = {"key": self.api_key, "q": q, "limit": 6, "dedupe": 1}
+        if not include_addresses:
+            params["tag"] = "place:*"  # areas only, not house/road results
         try:
-            resp = requests.get(
-                self.ENDPOINT,
-                params={
-                    "key": self.api_key,
-                    "q": q,
-                    "limit": 6,
-                    "dedupe": 1,
-                    "tag": "place:*",  # areas only, not house/road results
-                },
-                timeout=self.timeout,
-            )
+            resp = requests.get(self.ENDPOINT, params=params, timeout=self.timeout)
             resp.raise_for_status()
             data = resp.json()
         except (requests.RequestException, ValueError) as exc:
@@ -220,9 +229,12 @@ class StubProvider(GeocodingProvider):
     def __init__(self, records):
         self._records = records
 
-    def search(self, q):
+    def search(self, q, include_addresses=False):
         ql = q.lower()
-        return [_to_candidate(r) for r in self._records if ql in r["display_name"].lower()]
+        matches = [r for r in self._records if ql in r["display_name"].lower()]
+        if not include_addresses:  # mirror the live tag=place:* filter
+            matches = [r for r in matches if not _is_address_record(r)]
+        return [_to_candidate(r) for r in matches]
 
 
 # Real LocationIQ autocomplete records (captured 2026-07-10, tag=place:*), spanning
@@ -295,6 +307,19 @@ STUB_RECORDS = [
         "address": {"name": "Town of Andes", "city": "Andes", "county": "Delaware County",
                     "state": "New York", "postcode": "13731", "country_code": "us"},
     },
+    # A street address (has house_number) — only offered when include_addresses.
+    # Public label coarsens to the borough (suburb); the helper sees the full address.
+    {
+        "type": "university",
+        "lat": "40.74851885",
+        "lon": "-73.98363927",
+        "display_name": "CUNY Graduate School and University Center, 365, 5th Avenue, Midtown South, Manhattan, New York, New York, 10016, USA",
+        "display_place": "CUNY Graduate School and University Center",
+        "address": {"name": "CUNY Graduate School and University Center", "house_number": "365",
+                    "road": "5th Avenue", "neighbourhood": "Midtown South", "suburb": "Manhattan",
+                    "city": "New York", "state": "New York", "postcode": "10016",
+                    "country_code": "us"},
+    },
 ]
 
 # A pickable area must be finer than a US state — region-level results (state,
@@ -309,7 +334,9 @@ def get_provider():
     return StubProvider(STUB_RECORDS)
 
 
-def search_places(q):
+def search_places(q, include_addresses=False):
     """Autocomplete a free-text place query into PlaceCandidates, dropping any
-    result coarser than a locality (see the region-exclusion rule above)."""
-    return [c for c in get_provider().search(q) if c.granularity != _REGION]
+    result coarser than a locality (see the region-exclusion rule above).
+    ``include_addresses`` allows street-level results (a solid's precise start)."""
+    candidates = get_provider().search(q, include_addresses=include_addresses)
+    return [c for c in candidates if c.granularity != _REGION]

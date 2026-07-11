@@ -166,6 +166,7 @@ class SolidForm(forms.ModelForm):
     location_lon = forms.FloatField(required=False, widget=forms.HiddenInput)
     location_granularity = forms.CharField(required=False, widget=forms.HiddenInput)
     location_place_name = forms.CharField(required=False, widget=forms.HiddenInput)
+    location_display_name = forms.CharField(required=False, widget=forms.HiddenInput)
     location_label = forms.CharField(required=False, widget=forms.HiddenInput)
 
     class Meta:
@@ -199,10 +200,13 @@ class SolidForm(forms.ModelForm):
             solid.location_point = self._location_point
             solid.location_label = self.cleaned_data.get("location_label") or None
             solid.location_granularity = self.cleaned_data.get("location_granularity") or None
+            # The full precise address stays private — revealed only to the chosen helper.
+            solid.location_precise_note = self.cleaned_data.get("location_display_name") or None
         else:
             solid.location_point = None
             solid.location_label = None
             solid.location_granularity = None
+            solid.location_precise_note = None
         if commit:
             solid.save()
         return solid

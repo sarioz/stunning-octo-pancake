@@ -76,13 +76,14 @@ def places_search(request):
     if len(q) < 3:  # too short to be worth a geocoder round-trip
         return JsonResponse({"places": []})
 
-    cache_key = f"geocode:{q.lower()}"
+    include_addresses = request.GET.get("addresses") == "1"
+    cache_key = f"geocode:{'addr' if include_addresses else 'area'}:{q.lower()}"
     cached = cache.get(cache_key)
     if cached is not None:
         return JsonResponse({"places": cached})
 
     try:
-        candidates = search_places(q)
+        candidates = search_places(q, include_addresses=include_addresses)
     except RateLimited:
         return JsonResponse({"places": [], "error": "rate_limited"}, status=503)
     except QuotaExceeded:
@@ -147,7 +148,7 @@ def _home_picker_from_user(user):
 def _picker_from_post(data, prefix):
     # Reflect the submitted pick back on an invalid POST so it isn't lost.
     return {
-        "display": data.get(f"{prefix}_place_name", ""),
+        "display": data.get(f"{prefix}_display_name") or data.get(f"{prefix}_place_name", ""),
         "lat": data.get(f"{prefix}_lat", ""),
         "lon": data.get(f"{prefix}_lon", ""),
         "granularity": data.get(f"{prefix}_granularity", ""),
@@ -238,10 +239,19 @@ def new_solid(request):
 
 @login_required
 def solid_detail(request, solid_id):
-    solid = get_object_or_404(Solid.objects.select_related("asker", "chosen_bid"), pk=solid_id)
+    solid = get_object_or_404(
+        Solid.objects.select_related("asker", "chosen_bid__bidder"), pk=solid_id
+    )
     is_asker = solid.asker_id == request.user.id
-
-    context = {"solid": solid, "is_asker": is_asker}
+    # The precise address is private: only the asker and the chosen helper see it.
+    is_chosen_helper = bool(
+        solid.chosen_bid_id and solid.chosen_bid.bidder_id == request.user.id
+    )
+    context = {
+        "solid": solid,
+        "is_asker": is_asker,
+        "can_see_precise": is_asker or is_chosen_helper,
+    }
     if is_asker:
         # Chosen bid first (it's what the asker cares about), then the rest newest-first.
         context["bids"] = (

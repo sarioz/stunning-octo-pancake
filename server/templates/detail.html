@@ -14,6 +14,9 @@
     {% if solid.location_mode == 'remote' %}<span class="pill remote">🌐 Remote</span>{% elif solid.location_label %}<span class="pill remote">📍 {{ solid.location_label }} ({{ solid.get_location_mode_display }})</span>{% endif %}
     {% if solid.expires_at %}<span class="pill tag">⏳ until {{ solid.expires_at|date:"M j" }}</span>{% endif %}
   </div>
+  {% if can_see_precise and solid.location_precise_note %}
+  <p class="banner" style="margin-top:12px;">📍 Exact start location (private — visible to you): <strong>{{ solid.location_precise_note }}</strong></p>
+  {% endif %}
 </div>
 
 {% if conversation %}
@@ -74,6 +77,9 @@
   {% endif %}
 
   <h2>Bids</h2>
+  {% if solid.status == 'open' and solid.location_precise_note %}
+    <p class="muted small">📍 Choosing a bidder reveals the exact start location to them.</p>
+  {% endif %}
   {% if solid.chosen_bid and solid.status == 'in_progress' %}
     <p class="banner">Chosen: <strong>{{ solid.chosen_bid.bidder.name }}</strong>. This solid is in progress.</p>
   {% endif %}

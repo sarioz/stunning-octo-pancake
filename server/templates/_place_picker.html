@@ -1,12 +1,15 @@
 {% comment %}
 Reusable place picker. Params: prefix (hidden-field name prefix, e.g. "home"),
-label, optional help_text, and picker (dict with the current stored values).
+label, optional help_text, allow_addresses (bool — offer street addresses, not
+just areas), and picker (dict with the current stored values).
 {% endcomment %}
 <div class="place-picker" data-place-picker data-prefix="{{ prefix }}"
-     data-endpoint="{% url 'places_search' %}">
+     data-endpoint="{% url 'places_search' %}"
+     data-allow-addresses="{{ allow_addresses|yesno:'1,0' }}">
   <label for="{{ prefix }}_search">{{ label }}</label>
   <input type="text" id="{{ prefix }}_search" class="place-search" autocomplete="off"
-         placeholder="Start typing an area…" value="{{ picker.display|default:'' }}">
+         placeholder="{% if allow_addresses %}Start typing an address or area…{% else %}Start typing an area…{% endif %}"
+         value="{{ picker.display|default:'' }}">
   <ul class="place-results" hidden></ul>
   <p class="place-status muted small" hidden></p>
   <p class="place-hint warn small" hidden></p>
@@ -15,6 +18,7 @@ label, optional help_text, and picker (dict with the current stored values).
   <input type="hidden" name="{{ prefix }}_lon" value="{{ picker.lon|default:'' }}">
   <input type="hidden" name="{{ prefix }}_granularity" value="{{ picker.granularity|default:'' }}">
   <input type="hidden" name="{{ prefix }}_place_name" value="{{ picker.place_name|default:'' }}">
+  <input type="hidden" name="{{ prefix }}_display_name" value="{{ picker.display|default:'' }}">
   <input type="hidden" name="{{ prefix }}_label" value="{{ picker.coarse_label|default:'' }}">
 
   {% if help_text %}<p class="muted small">{{ help_text }}</p>{% endif %}

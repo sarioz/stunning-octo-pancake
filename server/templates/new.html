@@ -10,7 +10,7 @@
     <p>{{ form.size_hours.label_tag }} {{ form.size_hours }}</p>
     <p>{{ form.location_mode.label_tag }} {{ form.location_mode }}</p>
     <div id="location-fields" hidden>
-      {% include "_place_picker.html" with prefix="location" label="Start location" picker=location_picker help_text="Where the helper begins. Others see only a coarse area; the precise point is shared with your chosen helper once they're picked." %}
+      {% include "_place_picker.html" with prefix="location" label="Start location" picker=location_picker allow_addresses=True help_text="Type an address or area — where the helper begins. Others see only a coarse area (e.g. “Brooklyn”); your chosen helper sees the exact address." %}
     </div>
     <p>{{ form.expires_in_days.label_tag }} {{ form.expires_in_days }}<br><span class="muted small">{{ form.expires_in_days.help_text }}</span></p>
     <button class="btn big" type="submit">Post solid</button>
