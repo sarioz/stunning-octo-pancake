@@ -5,8 +5,25 @@
 <p class="sub">Describe the favor. If it's in person, the location is where the helper starts.</p>
 <div class="card" style="max-width:560px;">
   <form method="post">{% csrf_token %}
-    {{ form.as_p }}
+    {% if form.non_field_errors %}<p class="banner danger">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+    <p>{{ form.description.label_tag }} {{ form.description }}</p>
+    <p>{{ form.size_hours.label_tag }} {{ form.size_hours }}</p>
+    <p>{{ form.location_mode.label_tag }} {{ form.location_mode }}</p>
+    <div id="location-fields" hidden>
+      {% include "_place_picker.html" with prefix="location" label="Start location" picker=location_picker help_text="Where the helper begins. Others see only a coarse area; the precise point is shared with your chosen helper once they're picked." %}
+    </div>
+    <p>{{ form.expires_in_days.label_tag }} {{ form.expires_in_days }}<br><span class="muted small">{{ form.expires_in_days.help_text }}</span></p>
     <button class="btn big" type="submit">Post solid</button>
   </form>
 </div>
+<script>
+(function () {
+  var mode = document.getElementById("id_location_mode");
+  var box = document.getElementById("location-fields");
+  if (!mode || !box) return;
+  function sync() { box.hidden = (mode.value === "remote"); }
+  mode.addEventListener("change", sync);
+  sync();
+})();
+</script>
 {% endblock %}

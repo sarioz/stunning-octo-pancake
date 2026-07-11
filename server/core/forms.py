@@ -6,7 +6,14 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.gis.geos import Point
 from django.utils import timezone
 
-from .models import SOLID_DEFAULT_EXPIRY_DAYS, Bid, PlaceGranularity, Solid, User
+from .models import (
+    SOLID_DEFAULT_EXPIRY_DAYS,
+    Bid,
+    LocationMode,
+    PlaceGranularity,
+    Solid,
+    User,
+)
 
 
 class SignupForm(forms.Form):
@@ -67,10 +74,29 @@ class SignupForm(forms.Form):
         )
 
 
+# A picked area must be finer than a US state (mirrors the geocoder's own filter).
+SELECTABLE_GRANULARITIES = (PlaceGranularity.NEIGHBORHOOD, PlaceGranularity.LOCALITY)
+
+
+def clean_place_pick(cleaned, prefix):
+    """Validate an all-or-nothing pick under ``<prefix>_*`` and return its Point
+    (or None when nothing was picked). Raises on a partial or too-broad pick."""
+    lat, lon = cleaned.get(f"{prefix}_lat"), cleaned.get(f"{prefix}_lon")
+    if (lat is None) != (lon is None):
+        raise forms.ValidationError("Pick a place from the suggestions.")
+    if lat is None:
+        return None
+    if cleaned.get(f"{prefix}_granularity") not in SELECTABLE_GRANULARITIES:
+        raise forms.ValidationError("That area is too broad — choose a more specific place.")
+    if not cleaned.get(f"{prefix}_label"):
+        raise forms.ValidationError("Pick a place from the suggestions.")
+    return Point(lon, lat, srid=4326)  # PostGIS is (lon, lat)
+
+
 class HomePickerMixin(forms.Form):
     """The place picker submits a structured pick as hidden fields; this validates
-    it (all-or-nothing, area finer than a state) and applies it to a User's home_*
-    columns, deriving the private point + the public coarse label."""
+    it and applies it to a User's home_* columns, deriving the private point + the
+    public coarse label."""
 
     home_lat = forms.FloatField(required=False, widget=forms.HiddenInput)
     home_lon = forms.FloatField(required=False, widget=forms.HiddenInput)
@@ -78,24 +104,14 @@ class HomePickerMixin(forms.Form):
     home_place_name = forms.CharField(required=False, widget=forms.HiddenInput)
     home_label = forms.CharField(required=False, widget=forms.HiddenInput)
 
-    _SELECTABLE = (PlaceGranularity.NEIGHBORHOOD, PlaceGranularity.LOCALITY)
-
     def clean(self):
         cleaned = super().clean()
-        lat, lon = cleaned.get("home_lat"), cleaned.get("home_lon")
-        if (lat is None) != (lon is None):
-            raise forms.ValidationError("Pick a place from the suggestions.")
-        if lat is not None:
-            if cleaned.get("home_granularity") not in self._SELECTABLE:
-                raise forms.ValidationError("That area is too broad — choose a more specific place.")
-            if not cleaned.get("home_label"):
-                raise forms.ValidationError("Pick a place from the suggestions.")
+        self._home_point = clean_place_pick(cleaned, "home")
         return cleaned
 
     def apply_home(self, user):
-        lat, lon = self.cleaned_data.get("home_lat"), self.cleaned_data.get("home_lon")
-        if lat is not None and lon is not None:
-            user.home_point = Point(lon, lat, srid=4326)  # PostGIS is (lon, lat)
+        if self._home_point is not None:
+            user.home_point = self._home_point
             user.home_place_name = self.cleaned_data.get("home_place_name") or None
             user.home_granularity = self.cleaned_data.get("home_granularity") or None
             user.home_label = self.cleaned_data.get("home_label") or None
@@ -145,17 +161,39 @@ class SolidForm(forms.ModelForm):
         label="Expires",
         help_text="Open asks auto-close after this so the feed stays fresh. You can extend it as the date nears.",
     )
+    # Start location comes from the place picker (only when the solid isn't remote).
+    location_lat = forms.FloatField(required=False, widget=forms.HiddenInput)
+    location_lon = forms.FloatField(required=False, widget=forms.HiddenInput)
+    location_granularity = forms.CharField(required=False, widget=forms.HiddenInput)
+    location_place_name = forms.CharField(required=False, widget=forms.HiddenInput)
+    location_label = forms.CharField(required=False, widget=forms.HiddenInput)
 
     class Meta:
         model = Solid
-        fields = ["description", "size_hours", "location_mode", "location_label"]
+        fields = ["description", "size_hours", "location_mode"]
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
         }
 
+    def clean(self):
+        cleaned = super().clean()
+        self._location_point = clean_place_pick(cleaned, "location")
+        # An in-person solid needs a start point; a remote one ignores any pick.
+        if cleaned.get("location_mode") != LocationMode.REMOTE and self._location_point is None:
+            raise forms.ValidationError("Add a start location for an in-person solid.")
+        return cleaned
+
     def save(self, commit=True):
         solid = super().save(commit=False)
         solid.expires_at = timezone.now() + timedelta(days=self.cleaned_data["expires_in_days"])
+        if self.cleaned_data.get("location_mode") != LocationMode.REMOTE and self._location_point:
+            solid.location_point = self._location_point
+            solid.location_label = self.cleaned_data.get("location_label") or None
+            solid.location_granularity = self.cleaned_data.get("location_granularity") or None
+        else:
+            solid.location_point = None
+            solid.location_label = None
+            solid.location_granularity = None
         if commit:
             solid.save()
         return solid

@@ -144,15 +144,15 @@ def _home_picker_from_user(user):
     }
 
 
-def _home_picker_from_post(data):
+def _picker_from_post(data, prefix):
     # Reflect the submitted pick back on an invalid POST so it isn't lost.
     return {
-        "display": data.get("home_place_name", ""),
-        "lat": data.get("home_lat", ""),
-        "lon": data.get("home_lon", ""),
-        "granularity": data.get("home_granularity", ""),
-        "place_name": data.get("home_place_name", ""),
-        "coarse_label": data.get("home_label", ""),
+        "display": data.get(f"{prefix}_place_name", ""),
+        "lat": data.get(f"{prefix}_lat", ""),
+        "lon": data.get(f"{prefix}_lon", ""),
+        "granularity": data.get(f"{prefix}_granularity", ""),
+        "place_name": data.get(f"{prefix}_place_name", ""),
+        "coarse_label": data.get(f"{prefix}_label", ""),
     }
 
 
@@ -164,7 +164,7 @@ def edit_profile(request):
             form.save()
             messages.success(request, "Profile updated.")
             return redirect("profile", user_id=request.user.id)
-        home_picker = _home_picker_from_post(request.POST)
+        home_picker = _picker_from_post(request.POST, "home")
     else:
         form = EditProfileForm(instance=request.user)
         home_picker = _home_picker_from_user(request.user)
@@ -218,6 +218,7 @@ def my_solids(request):
 
 @login_required
 def new_solid(request):
+    location_picker = {}
     if request.method == "POST":
         form = SolidForm(request.POST)
         if form.is_valid():
@@ -229,9 +230,10 @@ def new_solid(request):
                 f"Your ask is live — it stays open until {solid.expires_at:%b %-d, %Y}.",
             )
             return redirect("feed")
+        location_picker = _picker_from_post(request.POST, "location")
     else:
         form = SolidForm()
-    return render(request, "new.html", {"form": form})
+    return render(request, "new.html", {"form": form, "location_picker": location_picker})
 
 
 @login_required
