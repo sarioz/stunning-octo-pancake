@@ -43,15 +43,17 @@ def landing(request):
 
 
 def signup(request):
+    home_picker = {}
     if request.method == "POST":
         form = SignupForm(request.POST)
         if form.is_valid():
             user = form.save()
             login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             return redirect("feed")
+        home_picker = _picker_from_post(request.POST, "home")
     else:
         form = SignupForm()
-    return render(request, "signup.html", {"form": form})
+    return render(request, "signup.html", {"form": form, "home_picker": home_picker})
 
 
 @login_required

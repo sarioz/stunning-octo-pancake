@@ -5,7 +5,21 @@
 <p class="sub">18+ only. We keep just your birth year, never the full date.</p>
 <div class="card" style="max-width:520px;">
   <form method="post">{% csrf_token %}
-    {{ form.as_p }}
+    {% if form.non_field_errors %}<p class="banner danger">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+    <p>{{ form.name.label_tag }} {{ form.name }}{{ form.name.errors }}</p>
+    <p>{{ form.email.label_tag }} {{ form.email }}{{ form.email.errors }}</p>
+    <p>{{ form.password.label_tag }} {{ form.password }}{{ form.password.errors }}</p>
+    <p>{{ form.date_of_birth.label_tag }} {{ form.date_of_birth }}<br>
+      <span class="muted small">{{ form.date_of_birth.help_text }}</span>{{ form.date_of_birth.errors }}</p>
+
+    {% include "_place_picker.html" with prefix="home" label="Home address (optional)" picker=home_picker allow_addresses=True help_text="Optional — an exact address or just a neighborhood. Others see only a neighborhood-level label (e.g. “Chelsea, Manhattan”); your precise location stays private and is used only to find solids near you." %}
+
+    <p>{{ form.linkedin_url.label_tag }} {{ form.linkedin_url }}<br>
+      <span class="muted small">{{ form.linkedin_url.help_text }}</span>{{ form.linkedin_url.errors }}</p>
+
+    <div class="check">{{ form.agree_18 }} {{ form.agree_18.label_tag }}</div>{{ form.agree_18.errors }}
+    <div class="check">{{ form.agree_no_money }} {{ form.agree_no_money.label_tag }}</div>{{ form.agree_no_money.errors }}
+
     <button class="btn big" type="submit">Create account</button>
   </form>
 </div>
