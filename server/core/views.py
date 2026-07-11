@@ -442,40 +442,15 @@ def extend_solid(request, solid_id):
     solid = get_object_or_404(Solid, pk=solid_id)
     if solid.asker_id != request.user.id:
         return HttpResponseForbidden("Only the asker can extend this solid.")
-    # Extend applies before the ask lapses; once past expiry the path is Repost.
+    # Extend applies before the ask lapses; once past expiry it can only be withdrawn.
     if solid.status != SolidStatus.OPEN or solid.is_lapsed:
-        messages.error(request, "This ask can no longer be extended — repost it instead.")
+        messages.error(request, "This ask can no longer be extended.")
         return redirect("solid_detail", solid_id=solid.id)
 
     solid.expires_at = timezone.now() + timedelta(days=SOLID_DEFAULT_EXPIRY_DAYS)
     solid.save(update_fields=["expires_at", "updated_at"])
     messages.success(request, f"Extended — open until {solid.expires_at:%b %-d, %Y}.")
     return redirect("solid_detail", solid_id=solid.id)
-
-
-@login_required
-@require_POST
-def repost_solid(request, solid_id):
-    original = get_object_or_404(Solid, pk=solid_id)
-    if original.asker_id != request.user.id:
-        return HttpResponseForbidden("Only the asker can repost this solid.")
-    if not original.can_repost:
-        messages.error(request, "This ask is still active — no need to repost.")
-        return redirect("solid_detail", solid_id=original.id)
-
-    # A fresh open ask: same details, no bids carried, new URL and default lifetime.
-    clone = Solid.objects.create(
-        asker=request.user,
-        description=original.description,
-        size_hours=original.size_hours,
-        location_mode=original.location_mode,
-        location_point=original.location_point,
-        location_label=original.location_label,
-        location_granularity=original.location_granularity,
-        location_precise_note=original.location_precise_note,
-    )
-    messages.success(request, f"Reposted — open until {clone.expires_at:%b %-d, %Y}.")
-    return redirect("solid_detail", solid_id=clone.id)
 
 
 @login_required

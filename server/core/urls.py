@@ -21,7 +21,6 @@ urlpatterns = [
     path("solids/<uuid:solid_id>/withdraw/", views.withdraw_solid, name="withdraw_solid"),
     path("solids/<uuid:solid_id>/reopen/", views.reopen_solid, name="reopen_solid"),
     path("solids/<uuid:solid_id>/extend/", views.extend_solid, name="extend_solid"),
-    path("solids/<uuid:solid_id>/repost/", views.repost_solid, name="repost_solid"),
     path("bids/<uuid:bid_id>/withdraw/", views.withdraw_bid, name="withdraw_bid"),
     path("conversations/", views.inbox, name="inbox"),
     path("conversations/<uuid:conversation_id>/", views.conversation_detail, name="conversation"),

@@ -190,11 +190,6 @@ class Solid(models.Model):
             and self.expires_at <= timezone.now()
         )
 
-    @property
-    def can_repost(self):
-        """A fresh clone can be posted from a terminal ask, or one already lapsed."""
-        return self.status in (SolidStatus.WITHDRAWN, SolidStatus.RESOLVED) or self.is_lapsed
-
     def __str__(self):
         return self.description[:60]
 

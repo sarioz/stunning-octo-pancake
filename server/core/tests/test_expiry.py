@@ -18,7 +18,7 @@ from .factories import make_user
 
 
 class ExpiryTests(TestCase):
-    """Extend before, repost after, and the sweep that auto-withdraws lapsed asks."""
+    """Extend inside the window, and the sweep that auto-withdraws lapsed asks."""
 
     def setUp(self):
         self.asker = make_user("asker@example.com", "Ada Asker")
@@ -57,7 +57,7 @@ class ExpiryTests(TestCase):
         self.login(self.asker)
         self.client.post(reverse("extend_solid", args=[solid.id]))
         solid.refresh_from_db()
-        self.assertTrue(solid.expires_at < timezone.now())  # unchanged; must repost instead
+        self.assertTrue(solid.expires_at < timezone.now())  # unchanged; can only be withdrawn
 
     def test_extend_button_only_inside_window(self):
         near = self.make_solid(days_left=SOLID_EXTEND_WINDOW_DAYS - 1)
@@ -66,34 +66,6 @@ class ExpiryTests(TestCase):
         resp = self.client.get(reverse("my_solids"))
         self.assertContains(resp, reverse("extend_solid", args=[near.id]))
         self.assertNotContains(resp, reverse("extend_solid", args=[far.id]))
-
-    # --- repost ---
-
-    def test_repost_clones_a_fresh_open_ask(self):
-        solid = self.make_solid(days_left=-1)  # lapsed
-        Bid.objects.create(solid=solid, bidder=self.other)  # should NOT carry over
-        self.login(self.asker)
-        before = Solid.objects.count()
-        self.client.post(reverse("repost_solid", args=[solid.id]))
-        self.assertEqual(Solid.objects.count(), before + 1)
-        clone = Solid.objects.exclude(pk=solid.id).latest("created_at")
-        self.assertEqual(clone.status, SolidStatus.OPEN)
-        self.assertEqual(clone.description, solid.description)
-        self.assertEqual(clone.bids.count(), 0)
-        self.assertGreater(clone.expires_at, timezone.now())
-
-    def test_cannot_repost_active_solid(self):
-        solid = self.make_solid(days_left=5)  # still live
-        self.login(self.asker)
-        before = Solid.objects.count()
-        self.client.post(reverse("repost_solid", args=[solid.id]))
-        self.assertEqual(Solid.objects.count(), before)  # nothing cloned
-
-    def test_non_asker_cannot_repost(self):
-        solid = self.make_solid(days_left=-1)
-        self.login(self.other)
-        resp = self.client.post(reverse("repost_solid", args=[solid.id]))
-        self.assertEqual(resp.status_code, 403)
 
     # --- sweep ---
 
