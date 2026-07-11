@@ -5,6 +5,7 @@
   <h1>Open solids</h1>
   <a class="btn" href="{% url 'new_solid' %}">Ask for a solid →</a>
 </div>
+<p class="sub">Other people's open asks. Your own live under <a href="{% url 'my_solids' %}">My solids</a>.</p>
 
 {% if nudge_home %}
 <p class="banner">📍 <a href="{% url 'edit_profile' %}">Set your home location</a> to sort in-person solids by how close they are and filter by distance. Until then you're seeing every open ask.</p>

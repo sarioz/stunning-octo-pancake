@@ -2,7 +2,7 @@ from django.contrib.gis.geos import Point
 from django.test import TestCase
 from django.urls import reverse
 
-from core.models import LocationMode, Solid, SolidStatus
+from core.models import Bid, BidStatus, LocationMode, Solid, SolidStatus
 from .factories import make_user
 
 # Home base near Times Square; near/far picked so radius=5 splits them.
@@ -95,6 +95,29 @@ class FeedProximityTests(TestCase):
         )
         resp = self._get(filtered="1", radius="25", remote="1")
         self.assertNotContains(resp, "My own remote ask")
+
+    def test_already_bid_solid_excluded(self):
+        # Re-bidding is forbidden, so a solid I've bid on is dead on my feed.
+        s = self._solid("Already bid on this", mode=LocationMode.REMOTE)
+        Bid.objects.create(solid=s, bidder=self.viewer, status=BidStatus.PENDING)
+        resp = self._get(filtered="1", radius="25", remote="1")
+        self.assertNotContains(resp, "Already bid on this")
+
+    def test_reopened_after_release_excluded(self):
+        # Assigned then released by the asker (bid canceled_by_asker), the solid
+        # returns to open — but it must not reappear on the released helper's feed.
+        s = self._solid("Reopened after releasing me", mode=LocationMode.REMOTE)
+        Bid.objects.create(solid=s, bidder=self.viewer, status=BidStatus.CANCELED_BY_ASKER)
+        resp = self._get(filtered="1", radius="25", remote="1")
+        self.assertNotContains(resp, "Reopened after releasing me")
+
+    def test_others_bids_do_not_hide_solid(self):
+        # A different user's bid must not remove the solid from my feed.
+        other = make_user("other@example.com", "Ozzy Other")
+        s = self._solid("Someone else bid here", mode=LocationMode.REMOTE)
+        Bid.objects.create(solid=s, bidder=other, status=BidStatus.PENDING)
+        resp = self._get(filtered="1", radius="25", remote="1")
+        self.assertContains(resp, "Someone else bid here")
 
 
 class FeedNoHomeTests(TestCase):

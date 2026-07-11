@@ -113,6 +113,9 @@ def feed(request):
         Solid.objects.filter(status=SolidStatus.OPEN)
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
         .exclude(asker=request.user)  # your own asks live under "My solids"
+        # Already bid on it? Re-bidding is forbidden however the bid ended (incl.
+        # an asker reopening after releasing you), so the feed action is dead.
+        .exclude(bids__bidder=request.user)
         .select_related("asker")
     )
     if max_hours is not None:
