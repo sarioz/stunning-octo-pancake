@@ -9,7 +9,7 @@ just areas), and picker (dict with the current stored values).
   <label for="{{ prefix }}_search">{{ label }}</label>
   <input type="text" id="{{ prefix }}_search" name="{{ prefix }}_query" class="place-search"
          autocomplete="off"
-         placeholder="{% if allow_addresses %}Start typing an address or area…{% else %}Start typing an area…{% endif %}"
+         placeholder="{% if allow_addresses %}Start typing an address or neighborhood…{% else %}Start typing an area…{% endif %}"
          value="{{ picker.display|default:'' }}">
   <ul class="place-results" hidden></ul>
   <p class="place-status muted small" hidden></p>

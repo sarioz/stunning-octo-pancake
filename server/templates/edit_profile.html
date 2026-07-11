@@ -8,7 +8,7 @@
   <form method="post">{% csrf_token %}
     {% if form.non_field_errors %}<p class="banner danger">{{ form.non_field_errors|join:" " }}</p>{% endif %}
     <p>{{ form.name.label_tag }} {{ form.name }}</p>
-    {% include "_place_picker.html" with prefix="home" label="Home address" picker=home_picker allow_addresses=True help_text="Enter an exact address or just a neighborhood — your choice. Others see only a neighborhood-level label (e.g. “Chelsea, Manhattan”); your precise location stays private and is used only to find solids near you." %}
+    {% include "_place_picker.html" with prefix="home" label="Home address or neighborhood" picker=home_picker allow_addresses=True help_text="Enter an exact address, or just your neighborhood if the address doesn't come up in the search suggestions. Others see only a neighborhood-level label (e.g. “Chelsea, Manhattan”); your precise location stays private and is used only to find solids near you." %}
     <p>{{ form.linkedin_url.label_tag }} {{ form.linkedin_url }}{% if form.linkedin_url.help_text %}<br><span class="muted small">{{ form.linkedin_url.help_text }}</span>{% endif %}</p>
     <button class="btn" type="submit">Save</button>
   </form>
