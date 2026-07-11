@@ -67,13 +67,14 @@ def feed(request):
     return render(request, "feed.html", {"solids": solids})
 
 
-@login_required
 def places_search(request):
     """Autocomplete proxy for the place picker (profile home + solid location).
 
-    A short-TTL response cache keyed by the normalized query collapses the repeated
-    prefixes of a typing session and shares popular areas across users, so most
-    keystrokes never reach the rate- and quota-limited upstream geocoder."""
+    Intentionally open to anonymous callers — the picker runs on the signup page,
+    before an account exists. Abuse is bounded by the same layers that protect the
+    upstream budget: a short-TTL response cache keyed by the normalized query
+    (most keystrokes never reach the geocoder), a per-second token bucket, and a
+    rolling daily quota. (Per-IP throttling is a possible later hardening.)"""
     q = request.GET.get("q", "").strip()
     if len(q) < 3:  # too short to be worth a geocoder round-trip
         return JsonResponse({"places": []})

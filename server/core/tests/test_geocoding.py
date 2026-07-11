@@ -171,9 +171,11 @@ class PlacesSearchViewTests(TestCase):
     def login(self):
         self.assertTrue(self.client.login(email=self.user.email, password="pw-" + self.user.email))
 
-    def test_requires_login(self):
-        resp = self.client.get(reverse("places_search"), {"q": "brooklyn"})
-        self.assertEqual(resp.status_code, 302)  # redirect to login
+    def test_available_to_anonymous(self):
+        # The picker runs on the signup page, before an account exists.
+        resp = self.client.get(reverse("places_search"), {"q": "brooklyn"})  # not logged in
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("places", resp.json())
 
     def test_returns_candidates_as_json(self):
         self.login()
@@ -241,6 +243,7 @@ class LocationIQProviderTests(TestCase):
     """Exercise the live provider's request/parse path with the network mocked."""
 
     def setUp(self):
+        GeocoderUsage.objects.all().delete()  # isolate from any leaked usage rows
         # A generous bucket so the per-second throttle never interferes with these
         # parse/error assertions (its own behavior is covered in TokenBucketTests).
         patcher = patch("core.geocoding._BUCKET", TokenBucket(rate=1000, capacity=1000))
@@ -299,6 +302,9 @@ class TokenBucketTests(SimpleTestCase):
 
 class DailyQuotaTests(TestCase):
     """The rolling-window daily budget backed by hourly tallies."""
+
+    def setUp(self):
+        GeocoderUsage.objects.all().delete()  # isolate from any leaked usage rows
 
     def test_record_call_increments_current_hour_bucket(self):
         record_call()
