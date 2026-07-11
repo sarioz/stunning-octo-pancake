@@ -3,12 +3,12 @@
 {% block content %}
 <p><a class="muted small" href="{% url 'profile' user.id %}">← Profile</a></p>
 <h1>Edit profile</h1>
-<p class="sub">Add or update your home area and LinkedIn anytime. These show on your public profile.</p>
+<p class="sub">Add or update your home and LinkedIn anytime. Your LinkedIn and a neighborhood-level home label show on your public profile; your exact location stays private.</p>
 <div class="card">
   <form method="post">{% csrf_token %}
     {% if form.non_field_errors %}<p class="banner danger">{{ form.non_field_errors|join:" " }}</p>{% endif %}
     <p>{{ form.name.label_tag }} {{ form.name }}</p>
-    {% include "_place_picker.html" with prefix="home" label="Home area" picker=home_picker help_text="Others see only a coarse area (e.g. “Manhattan”); the precise spot stays private and is used to find solids near you." %}
+    {% include "_place_picker.html" with prefix="home" label="Home address" picker=home_picker allow_addresses=True help_text="Enter an exact address or just a neighborhood — your choice. Others see only a neighborhood-level label (e.g. “Chelsea, Manhattan”); your precise location stays private and is used only to find solids near you." %}
     <p>{{ form.linkedin_url.label_tag }} {{ form.linkedin_url }}{% if form.linkedin_url.help_text %}<br><span class="muted small">{{ form.linkedin_url.help_text }}</span>{% endif %}</p>
     <button class="btn" type="submit">Save</button>
   </form>

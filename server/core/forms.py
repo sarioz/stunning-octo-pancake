@@ -95,13 +95,14 @@ def clean_place_pick(cleaned, prefix):
 
 class HomePickerMixin(forms.Form):
     """The place picker submits a structured pick as hidden fields; this validates
-    it and applies it to a User's home_* columns, deriving the private point + the
-    public coarse label."""
+    it and applies it to a User's home_* columns. A home may be an exact address or
+    just a neighborhood; either way the precise point stays private (used only for
+    distance) and only the coarse `home_label` is public."""
 
     home_lat = forms.FloatField(required=False, widget=forms.HiddenInput)
     home_lon = forms.FloatField(required=False, widget=forms.HiddenInput)
     home_granularity = forms.CharField(required=False, widget=forms.HiddenInput)
-    home_place_name = forms.CharField(required=False, widget=forms.HiddenInput)
+    home_display_name = forms.CharField(required=False, widget=forms.HiddenInput)
     home_label = forms.CharField(required=False, widget=forms.HiddenInput)
 
     def clean(self):
@@ -112,7 +113,8 @@ class HomePickerMixin(forms.Form):
     def apply_home(self, user):
         if self._home_point is not None:
             user.home_point = self._home_point
-            user.home_place_name = self.cleaned_data.get("home_place_name") or None
+            # The full pick (address or area) is private — only home_label is public.
+            user.home_place_name = self.cleaned_data.get("home_display_name") or None
             user.home_granularity = self.cleaned_data.get("home_granularity") or None
             user.home_label = self.cleaned_data.get("home_label") or None
         else:

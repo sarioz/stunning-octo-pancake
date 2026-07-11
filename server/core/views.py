@@ -136,7 +136,7 @@ def profile(request, user_id):
 def _home_picker_from_user(user):
     point = user.home_point
     return {
-        "display": user.home_place_name or "",
+        "display": user.home_place_name or "",  # the full pick (address or area)
         "lat": point.y if point else "",
         "lon": point.x if point else "",
         "granularity": user.home_granularity or "",

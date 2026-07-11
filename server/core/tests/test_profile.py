@@ -61,15 +61,17 @@ class ProfileEditTests(TestCase):
         resp = self.client.get(reverse("edit_profile"))
         self.assertEqual(resp.status_code, 302)
 
+    # An exact home address: precise + private; the public label is neighborhood-level.
+    ADDRESS = "365, 5th Avenue, Midtown South, Manhattan, New York, USA"
+
     def _post(self, **overrides):
-        # A valid Midtown East pick (neighborhood → public "Manhattan"), overridable.
         data = {
             "name": "Uma User",
-            "home_lat": "40.7598219",
-            "home_lon": "-73.9724708",
+            "home_lat": "40.74851885",
+            "home_lon": "-73.98363927",
             "home_granularity": "neighborhood",
-            "home_place_name": "Midtown East",
-            "home_label": "Manhattan",
+            "home_display_name": self.ADDRESS,
+            "home_label": "Midtown South, Manhattan",
             "linkedin_url": "",
         }
         data.update(overrides)
@@ -79,22 +81,28 @@ class ProfileEditTests(TestCase):
         self._post(linkedin_url="https://linkedin.com/in/uma")
         self.user.refresh_from_db()
         self.assertIsNotNone(self.user.home_point)
-        self.assertAlmostEqual(self.user.home_point.y, 40.7598219, places=4)  # lat
-        self.assertAlmostEqual(self.user.home_point.x, -73.9724708, places=4)  # lon
-        self.assertEqual(self.user.home_place_name, "Midtown East")
+        self.assertAlmostEqual(self.user.home_point.y, 40.74851885, places=4)  # lat
+        self.assertAlmostEqual(self.user.home_point.x, -73.98363927, places=4)  # lon
+        self.assertEqual(self.user.home_place_name, self.ADDRESS)  # private, full pick
         self.assertEqual(self.user.home_granularity, "neighborhood")
-        self.assertEqual(self.user.home_label, "Manhattan")  # public coarse
+        self.assertEqual(self.user.home_label, "Midtown South, Manhattan")  # public coarse
         self.assertEqual(self.user.linkedin_url, "https://linkedin.com/in/uma")
 
-    def test_profile_shows_only_public_coarse_label(self):
+    def test_profile_shows_public_label_not_exact_address(self):
         self._post()
         prof = self.client.get(reverse("profile", args=[self.user.id]))
-        self.assertContains(prof, "Manhattan")
-        self.assertNotContains(prof, "Midtown East")  # precise place stays private
+        self.assertContains(prof, "Midtown South, Manhattan")  # public neighborhood label
+        self.assertNotContains(prof, "365")  # exact street address stays private
+
+    def test_edit_prefills_stored_home(self):
+        self._post()
+        resp = self.client.get(reverse("edit_profile"))
+        self.assertContains(resp, self.ADDRESS)  # the exact pick, ready to edit
+        self.assertContains(resp, 'value="Midtown South, Manhattan"')  # home_label hidden
 
     def test_clearing_home_nulls_all_fields(self):
         self._post()
-        self._post(home_lat="", home_lon="", home_granularity="", home_place_name="", home_label="")
+        self._post(home_lat="", home_lon="", home_granularity="", home_display_name="", home_label="")
         self.user.refresh_from_db()
         self.assertIsNone(self.user.home_point)
         self.assertIsNone(self.user.home_label)
