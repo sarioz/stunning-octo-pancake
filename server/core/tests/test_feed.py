@@ -73,12 +73,12 @@ class FeedProximityTests(TestCase):
         self.assertNotContains(resp, "Walk my dog nearby")
         self.assertNotContains(resp, "Proofread my essay")
 
-    def test_remote_sorts_before_in_person(self):
+    def test_in_person_sorts_before_remote(self):
         self._solid("Walk my dog nearby", point=NEAR)
         self._solid("Proofread my essay", mode=LocationMode.REMOTE)
         resp = self._get(filtered="1", radius="25", remote="1")
         body = resp.content.decode()
-        self.assertLess(body.index("Proofread my essay"), body.index("Walk my dog nearby"))
+        self.assertLess(body.index("Walk my dog nearby"), body.index("Proofread my essay"))
 
     def test_max_hours_caps_size(self):
         self._solid("Quick two-hour help", point=NEAR, hours=2)

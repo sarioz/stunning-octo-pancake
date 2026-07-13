@@ -138,9 +138,9 @@ def feed(request):
         if not loc_q:  # neither remote nor in-person requested → nothing to show
             solids = base.none()
         else:
-            # Remote (null distance) first, then in-person by ascending distance.
+            # In-person by ascending distance first, then remote (null distance).
             solids = base.filter(loc_q).order_by(
-                F("distance").asc(nulls_first=True), "-created_at"
+                F("distance").asc(nulls_last=True), "-created_at"
             )
 
     return render(

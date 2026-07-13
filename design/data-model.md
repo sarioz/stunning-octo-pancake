@@ -342,7 +342,7 @@ WHERE s.status = 'open'
         (:include_remote AND s.location_mode = 'remote')
      OR (s.location_point IS NOT NULL AND ST_DWithin(s.location_point, :point, :radius_m))
       )
-ORDER BY meters NULLS FIRST, s.created_at DESC
+ORDER BY meters NULLS LAST, s.created_at DESC   -- local (in-person) asks first, remote last
 LIMIT :page_size;   -- keyset pagination in practice
 ```
 
