@@ -1,9 +1,19 @@
+import html
+import re
+from unittest.mock import patch
+
 from django.contrib.gis.geos import Point
 from django.test import TestCase
 from django.urls import reverse
 
 from core.models import Bid, BidStatus, LocationMode, Solid, SolidStatus
 from .factories import make_user
+
+
+def _show_more(resp):
+    """The 'Show more' query string from a feed response, or None."""
+    m = re.search(r'href="(\?[^"]*cursor=[^"]*)"', resp.content.decode())
+    return html.unescape(m.group(1)) if m else None
 
 # Home base near Times Square; near/far picked so radius=5 splits them.
 HOME = Point(-73.985, 40.758, srid=4326)  # (lon, lat)
@@ -143,3 +153,79 @@ class FeedNoHomeTests(TestCase):
         self.assertContains(resp, "An in-person ask")  # shown despite no distance basis
         self.assertContains(resp, "A remote ask")
         self.assertNotContains(resp, "mi away")  # no distances without a home
+
+
+class FeedPaginationTests(TestCase):
+    def setUp(self):
+        self.viewer = make_user("viewer@example.com", "Val Viewer", home_point=HOME)
+        self.poster = make_user("poster@example.com", "Pat Poster")
+
+    def _solid(self, description, *, point=None, mode=None):
+        return Solid.objects.create(
+            asker=self.poster,
+            description=description,
+            location_mode=mode or (LocationMode.REMOTE if point is None else LocationMode.REQUIRED),
+            location_point=point,
+            location_label="Somewhere" if point is not None else None,
+            status=SolidStatus.OPEN,
+        )
+
+    def _get(self, viewer="viewer@example.com", query=""):
+        self.client.login(email=viewer, password="pw-" + viewer)
+        return self.client.get(reverse("feed") + query)
+
+    @patch("core.views.FEED_PAGE_SIZE", 2)
+    def test_home_pages_across_in_person_remote_boundary(self):
+        # Order: Near (~0.6mi), Far (~14mi, within radius), then Remote (null distance).
+        self._solid("Near task", point=NEAR)
+        self._solid("Far task", point=FAR)
+        self._solid("Remote task", mode=LocationMode.REMOTE)
+
+        resp = self._get(query="?filtered=1&radius=25&remote=1")
+        body = resp.content.decode()
+        self.assertIn("Near task", body)
+        self.assertIn("Far task", body)
+        self.assertNotIn("Remote task", body)  # bumped to page 2
+        self.assertLess(body.index("Near task"), body.index("Far task"))
+
+        nxt = _show_more(resp)
+        self.assertIsNotNone(nxt)
+        resp2 = self._get(query=nxt)
+        body2 = resp2.content.decode()
+        self.assertIn("Remote task", body2)  # the null-distance keyset boundary
+        self.assertNotIn("Near task", body2)
+        self.assertNotIn("Far task", body2)
+        self.assertIsNone(_show_more(resp2))  # last page
+
+    @patch("core.views.FEED_PAGE_SIZE", 2)
+    def test_no_home_pages_by_recency(self):
+        make_user("nohome@example.com", "No Home")
+        self._solid("First posted", mode=LocationMode.REMOTE)
+        self._solid("Second posted", mode=LocationMode.REMOTE)
+        self._solid("Third posted", mode=LocationMode.REMOTE)
+
+        resp = self._get(viewer="nohome@example.com")
+        body = resp.content.decode()
+        self.assertIn("Third posted", body)   # two newest first
+        self.assertIn("Second posted", body)
+        self.assertNotIn("First posted", body)
+
+        nxt = _show_more(resp)
+        self.assertIsNotNone(nxt)
+        resp2 = self._get(viewer="nohome@example.com", query=nxt)
+        body2 = resp2.content.decode()
+        self.assertIn("First posted", body2)
+        self.assertNotIn("Third posted", body2)  # no repeats across the boundary
+        self.assertIsNone(_show_more(resp2))
+
+    @patch("core.views.FEED_PAGE_SIZE", 2)
+    def test_single_page_has_no_show_more(self):
+        self._solid("Only task", mode=LocationMode.REMOTE)
+        resp = self._get(query="?filtered=1&radius=25&remote=1")
+        self.assertIsNone(_show_more(resp))
+
+    def test_invalid_cursor_is_ignored(self):
+        self._solid("A task", point=NEAR)
+        resp = self._get(query="?filtered=1&radius=25&remote=1&cursor=not-valid!!")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "A task")

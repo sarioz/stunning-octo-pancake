@@ -1,3 +1,5 @@
+import base64
+import json
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -58,6 +60,7 @@ METERS_PER_MILE = 1609.344
 FEED_RADIUS_PRESETS_MI = (5, 10, 25, 50)
 FEED_DEFAULT_RADIUS_MI = 50
 FEED_HOURS_PRESETS = (1, 3, 6, 12)
+FEED_PAGE_SIZE = 20  # keyset page size (server-fixed; no client-tunable limit)
 
 
 def landing(request):
@@ -143,6 +146,47 @@ def _feed_max_hours(request):
         return None
 
 
+def _encode_feed_cursor(solid, home):
+    """Opaque keyset cursor for the last row on a page. Carries the sort key:
+    (created_at, id) always, plus distance in meters in the home regime (None for
+    remote solids, which sort last)."""
+    payload = {"t": solid.created_at.isoformat(), "i": str(solid.id)}
+    if home is not None:
+        payload["d"] = solid.distance.m if solid.distance is not None else None
+    raw = json.dumps(payload, separators=(",", ":")).encode()
+    return base64.urlsafe_b64encode(raw).decode()
+
+
+def _decode_feed_cursor(raw):
+    """Decode a cursor back to its dict, or None if it's missing/garbage (→ page 1)."""
+    if not raw:
+        return None
+    try:
+        return json.loads(base64.urlsafe_b64decode(raw.encode()))
+    except (ValueError, TypeError):
+        return None
+
+
+def _feed_keyset_q(cursor, home):
+    """A Q matching rows strictly after the cursor row in the active ordering.
+    Returns None if the cursor doesn't fit the current regime (→ ignore it)."""
+    t = parse_datetime(cursor.get("t", ""))
+    i = cursor.get("i")
+    if t is None or i is None:
+        return None
+    older = Q(created_at__lt=t) | Q(created_at=t, id__lt=i)  # -created_at, -id tiebreak
+    if home is None:
+        return older
+    if "d" not in cursor:  # home now set but cursor came from the no-home regime
+        return None
+    d = cursor["d"]
+    if d is None:  # cursor row was remote (null distance) → only later remote rows
+        return Q(location_point__isnull=True) & older
+    dm = D(m=d)
+    # finite-distance cursor: farther in-person rows, ties broken by recency, then remote.
+    return Q(distance__gt=dm) | (Q(distance=dm) & older) | Q(location_point__isnull=True)
+
+
 @login_required
 def feed(request):
     now = timezone.now()
@@ -167,7 +211,7 @@ def feed(request):
     if home is None:
         # No home_point → nothing to measure against: show every open ask
         # (no distances, no distance filter) and nudge them to set a home.
-        solids = base.order_by("-created_at")
+        solids = base.order_by("-created_at", "-id")
     else:
         base = base.annotate(distance=GeoDistance("location_point", home))
         loc_q = Q()
@@ -183,14 +227,33 @@ def feed(request):
         else:
             # In-person by ascending distance first, then remote (null distance).
             solids = base.filter(loc_q).order_by(
-                F("distance").asc(nulls_last=True), "-created_at"
+                F("distance").asc(nulls_last=True), "-created_at", "-id"
             )
+
+    # Keyset pagination: advance past the cursor row, fetch one extra to detect a
+    # next page, then build a "Show more" URL that carries the current filters.
+    cursor = _decode_feed_cursor(request.GET.get("cursor"))
+    if cursor is not None:
+        keyset_q = _feed_keyset_q(cursor, home)
+        if keyset_q is not None:
+            solids = solids.filter(keyset_q)
+
+    rows = list(solids[: FEED_PAGE_SIZE + 1])
+    has_more = len(rows) > FEED_PAGE_SIZE
+    rows = rows[:FEED_PAGE_SIZE]
+
+    next_url = None
+    if has_more:
+        params = request.GET.copy()
+        params["cursor"] = _encode_feed_cursor(rows[-1], home)
+        next_url = "?" + params.urlencode()
 
     return render(
         request,
         "feed.html",
         {
-            "solids": solids,
+            "solids": rows,
+            "next_url": next_url,
             "nudge_home": home is None,
             "include_remote": include_remote,
             "radius_mi": radius_mi,

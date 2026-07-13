@@ -61,6 +61,10 @@
 <p class="muted">No open solids match these filters. <a href="{% url 'feed' %}">Reset filters</a> or <a href="{% url 'new_solid' %}">post one</a>.</p>
 {% endfor %}
 
+{% if next_url %}
+<p><a class="btn ghost" href="{{ next_url }}">Show more →</a></p>
+{% endif %}
+
 <script>
 (function () {
   // Progressive enhancement: with JS, changing any filter applies instantly, so

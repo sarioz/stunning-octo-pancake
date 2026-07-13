@@ -352,6 +352,7 @@ Scaling notes:
 - The feed excludes the caller's **own** asks (those live under "My solids"); distance is `ST_Distance` from the caller's `home_point`, and a caller without a `home_point` gets every open ask unranked plus a nudge to set one.
 - The partial GiST index on `location_point WHERE status='open'` keeps proximity fast and small (only open solids are searchable).
 - `ST_DWithin` (index-assisted) for the radius; `ST_Distance` only to display/sort the survivors.
+- **[implemented]** Keyset paging over `(distance NULLS LAST, created_at DESC, id DESC)` — the `id` tiebreak makes cursor boundaries exact; remote (null-distance) rows page last. No `OFFSET`.
 - Distance applies to in-person solids only; the `include_remote` toggle handles remote asks separately — no ambiguous combined dropdown.
 - Keyset pagination over `(created_at, id)` rather than OFFSET for large result sets.
 
