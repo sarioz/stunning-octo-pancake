@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Deactivate account · Solid{% endblock %}
+{% block content %}
+<p><a class="muted small" href="{% url 'account' %}">← Account &amp; security</a></p>
+<h1>Deactivate account</h1>
+<p class="banner danger">This can't be undone. Your open and in-progress asks are withdrawn, your
+active bids are retracted, and your profile is removed. Solids you already completed still count
+toward the other person's history. You won't be able to sign back in.</p>
+<div class="card" style="max-width:420px;">
+  <form method="post">{% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn danger" type="submit">Deactivate my account</button>
+    <a class="btn sm" href="{% url 'account' %}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

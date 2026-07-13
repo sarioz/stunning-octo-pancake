@@ -59,7 +59,7 @@ All three location fields describe the favor's **starting point** — where the 
 
 ### Step-up re-authentication
 
-Endpoints marked **🔒 step-up** require a recent `POST /auth/reauth` (password re-entered) even within a valid session: change password, change email, delete account.
+Endpoints marked **🔒 step-up** require the password to be re-proven even within a valid session: change password, deactivate account. *Implemented:* step-up is an **inline password field on each sensitive form** (the change-password form already requires the old password; the deactivate form takes the password). The session-window `POST /auth/reauth` variant below is deferred to the session-lifecycle work.
 
 ---
 
@@ -97,13 +97,12 @@ The authenticated user's **full** record (private view): profile + `email`/`birt
 Update `name`, `linkedin_url`, and/or `home` (send a place; server re-derives `home_label`, stores private point). Partial.
 
 ### `PATCH /me/password` → `200` · 🔒 step-up
-Body: `new_password`. Rotates the current session id and **revokes the user's other sessions** (`WHERE user_id = me AND id <> current`).
+Body: `old_password`, `new_password`. Verifies the old password, validates the new one, and **revokes the user's other sessions** while keeping the current one. *Implemented:* changing the password rotates Django's session-auth hash, which invalidates every other session on its next request; `update_session_auth_hash` re-primes the current session.
 
-### `PATCH /me/email` → `200` · 🔒 step-up
-Body: `new_email`. Sets email unverified, triggers re-verification. Unique check → `409`.
+*Email is immutable.* There is no change-email endpoint: `email` is the login identifier and is fixed at signup. (A support/admin path could change it out of band, but users cannot.)
 
-### `DELETE /me` → `204` · 🔒 step-up
-Soft-delete: set `deactivated_at`, revoke all sessions. User drops from feed/search; hours they contributed still count toward the *other* party's history (per data-model decision).
+### `DELETE /me` → `204` · 🔒 step-up — **deactivate (terminal)**
+Soft-delete: set `deactivated_at` + `is_active=false`, revoke all sessions. Terminal — `is_active=false` blocks re-login, so there is no self-service reactivation (support/admin only). **Cascade:** the user's own `open`/`in_progress` asks are withdrawn (bids → `ask_withdrawn`, conversations archived) and their non-terminal bids (`pending`/`chosen`) are retracted (a `chosen` bid drops the other party's solid back to `open`), so nothing live dangles. Resolved solids and terminal bids are untouched, so hours they contributed still count toward the *other* party's history (per data-model decision). The user drops from feed/search and their public profile `404`s, but they remain visible (name shown un-linked, tagged "deactivated") to counterparties they already transacted with.
 
 ---
 

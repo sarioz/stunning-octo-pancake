@@ -9,7 +9,7 @@
     <span class="pill {{ solid.status_pill }}">{{ solid.get_status_display }}</span>
   </div>
   <div class="meta">
-    <a class="row" style="gap:7px; color:inherit; text-decoration:none;" href="{% url 'profile' solid.asker.id %}">{% include "_avatar.html" with user=solid.asker %} {{ solid.asker.name }}</a>
+    {% if solid.asker.is_active %}<a class="row" style="gap:7px; color:inherit; text-decoration:none;" href="{% url 'profile' solid.asker.id %}">{% include "_avatar.html" with user=solid.asker %} {{ solid.asker.name }}</a>{% else %}<span class="row" style="gap:7px;">{% include "_avatar.html" with user=solid.asker %} {{ solid.asker.name }} <span class="muted small">(deactivated)</span></span>{% endif %}
     {% if solid.size_hours %}<span class="pill tag">~{{ solid.size_hours }}h</span>{% endif %}
     {% if solid.location_mode == 'remote' %}<span class="pill remote">🌐 Remote</span>{% elif solid.location_label %}<span class="pill remote">📍 {{ solid.location_label }} ({{ solid.get_location_mode_display }})</span>{% endif %}
     {% if solid.expires_at %}<span class="pill tag">⏳ until {{ solid.expires_at|date:"M j" }}</span>{% endif %}
@@ -24,7 +24,7 @@
 {% endif %}
 
 {% if solid.status == 'resolved' %}
-  <p class="banner">✓ Resolved — {{ solid.actual_hours }}h spent{% if solid.chosen_bid %}, fulfilled by {{ solid.chosen_bid.bidder.name }}{% endif %}.</p>
+  <p class="banner">✓ Resolved — {{ solid.actual_hours }}h spent{% if solid.chosen_bid %}, fulfilled by {{ solid.chosen_bid.bidder.name }} {% include "_deactivated_tag.html" with person=solid.chosen_bid.bidder %}{% endif %}.</p>
 {% elif solid.status == 'withdrawn' %}
   <p class="banner">This solid was withdrawn{% if solid.withdrawn_reason == 'expired' %} (expired){% endif %}.</p>
 {% endif %}
@@ -71,12 +71,12 @@
     <p class="muted small">📍 Choosing a bidder reveals the exact start location to them.</p>
   {% endif %}
   {% if solid.chosen_bid and solid.status == 'in_progress' %}
-    <p class="banner">Chosen: <strong>{{ solid.chosen_bid.bidder.name }}</strong>. This solid is in progress.</p>
+    <p class="banner">Chosen: <strong>{{ solid.chosen_bid.bidder.name }}</strong> {% include "_deactivated_tag.html" with person=solid.chosen_bid.bidder %}. This solid is in progress.</p>
   {% endif %}
   {% for bid in bids %}
     <div class="card">
       <div class="row spread">
-        <h3 class="row" style="gap:9px;"><a class="row" style="gap:9px; color:inherit; text-decoration:none;" href="{% url 'profile' bid.bidder.id %}">{% include "_avatar.html" with user=bid.bidder %} {{ bid.bidder.name }}</a></h3>
+        <h3 class="row" style="gap:9px;">{% if bid.bidder.is_active %}<a class="row" style="gap:9px; color:inherit; text-decoration:none;" href="{% url 'profile' bid.bidder.id %}">{% include "_avatar.html" with user=bid.bidder %} {{ bid.bidder.name }}</a>{% else %}{% include "_avatar.html" with user=bid.bidder %} {{ bid.bidder.name }} <span class="muted small">(deactivated)</span>{% endif %}</h3>
         <span class="pill tag">{{ bid.get_status_display }}</span>
       </div>
       {% if bid.note %}<p>{{ bid.note }}</p>{% else %}<p class="muted">No note.</p>{% endif %}

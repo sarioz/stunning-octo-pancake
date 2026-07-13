@@ -26,6 +26,7 @@
             <div class="menu-email muted small">{{ user.email }}</div>
           </div>
           <a class="menu-item" href="{% url 'profile' user.id %}" role="menuitem">Your profile</a>
+          <a class="menu-item" href="{% url 'account' %}" role="menuitem">Account &amp; security</a>
           <form method="post" action="{% url 'logout' %}" role="none">{% csrf_token %}
             <button class="menu-item" type="submit" role="menuitem">Log out</button>
           </form>

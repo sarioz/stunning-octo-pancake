@@ -157,6 +157,30 @@ def _expiry_choices():
     return [(str(d), _expiry_label(d)) for d in sorted(set(EXPIRY_PRESET_DAYS))]
 
 
+class DeactivateAccountForm(forms.Form):
+    """Step-up confirmation for the terminal deactivate action: re-enter the password
+    and explicitly acknowledge. The view runs the withdraw cascade + soft-delete."""
+
+    password = forms.CharField(
+        widget=forms.PasswordInput,
+        label="Confirm your password",
+    )
+    understand = forms.BooleanField(
+        required=True,
+        label="I understand this closes my open asks and bids and can't be undone.",
+    )
+
+    def __init__(self, user, *args, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_password(self):
+        password = self.cleaned_data["password"]
+        if not self.user.check_password(password):
+            raise forms.ValidationError("That password is incorrect.")
+        return password
+
+
 class SolidForm(forms.ModelForm):
     expires_in_days = forms.TypedChoiceField(
         choices=_expiry_choices(),

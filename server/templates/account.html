@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Account & security · Solid{% endblock %}
+{% block content %}
+<p><a class="muted small" href="{% url 'profile' user.id %}">← Profile</a></p>
+<h1>Account &amp; security</h1>
+
+<div class="card">
+  <p><b>Email</b><br>{{ user.email }}</p>
+  <p class="muted small">Your email is how you sign in and can't be changed.</p>
+</div>
+
+<div class="card">
+  <div class="row spread">
+    <div>
+      <b>Password</b>
+      <p class="muted small" style="margin:2px 0 0;">Change your password. Other devices are signed out.</p>
+    </div>
+    <a class="btn sm" href="{% url 'change_password' %}">Change password</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row spread">
+    <div>
+      <b>Deactivate account</b>
+      <p class="muted small" style="margin:2px 0 0;">Close your open asks and bids and remove your profile.</p>
+    </div>
+    <a class="btn sm danger" href="{% url 'deactivate_account' %}">Deactivate…</a>
+  </div>
+</div>
+{% endblock %}

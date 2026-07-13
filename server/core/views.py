@@ -2,8 +2,9 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
-from django.contrib.auth import login
+from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.gis.db.models.functions import Distance as GeoDistance
 from django.contrib.gis.measure import D
 from django.db import IntegrityError, transaction
@@ -17,7 +18,14 @@ from django.views.decorators.http import require_POST
 from django.core.cache import cache
 
 from .collectibles import earned_solids
-from .forms import BidForm, EditProfileForm, ResolveForm, SignupForm, SolidForm
+from .forms import (
+    BidForm,
+    DeactivateAccountForm,
+    EditProfileForm,
+    ResolveForm,
+    SignupForm,
+    SolidForm,
+)
 from .geocoding import (
     GEOCODE_CACHE_SECONDS,
     GeocodingError,
@@ -271,6 +279,56 @@ def edit_profile(request):
 
 
 @login_required
+def account(request):
+    """Account & security hub: read-only email + links to the sensitive actions."""
+    return render(request, "account.html")
+
+
+@login_required
+def change_password(request):
+    if request.method == "POST":
+        form = PasswordChangeForm(request.user, request.POST)
+        if form.is_valid():
+            form.save()
+            # Changing the password rotates the session-auth hash, invalidating every
+            # OTHER session on its next request; re-prime the current one so we stay in.
+            update_session_auth_hash(request, form.user)
+            messages.success(request, "Password changed. Other sessions have been signed out.")
+            return redirect("account")
+    else:
+        form = PasswordChangeForm(request.user)
+    return render(request, "change_password.html", {"form": form})
+
+
+@login_required
+def deactivate_account(request):
+    if request.method == "POST":
+        form = DeactivateAccountForm(request.user, request.POST)
+        if form.is_valid():
+            user = request.user
+            now = timezone.now()
+            with transaction.atomic():
+                # Close everything still live so nothing dangles for a counterparty.
+                for solid in user.solids.filter(
+                    status__in=[SolidStatus.OPEN, SolidStatus.IN_PROGRESS]
+                ):
+                    _apply_withdraw_solid(solid, now)
+                for bid in user.bids.select_related("solid").filter(
+                    status__in=[BidStatus.PENDING, BidStatus.CHOSEN]
+                ):
+                    _apply_withdraw_bid(bid, now)
+                user.is_active = False
+                user.deactivated_at = now
+                user.save(update_fields=["is_active", "deactivated_at", "updated_at"])
+                logout(request)  # flush the session; is_active=False blocks re-login
+            messages.success(request, "Your account has been deactivated.")
+            return redirect("landing")
+    else:
+        form = DeactivateAccountForm(request.user)
+    return render(request, "deactivate_account.html", {"form": form})
+
+
+@login_required
 def my_solids(request):
     # One lookup of the caller's conversations, keyed by the bid they anchor to,
     # so both asks and bids can link to a thread without per-row queries.
@@ -476,6 +534,37 @@ def _archive_conversation(bid_id, when):
     Conversation.objects.filter(bid_id=bid_id, archived_at__isnull=True).update(archived_at=when)
 
 
+def _apply_withdraw_solid(solid, now):
+    """Withdraw one of the asker's own open/in_progress solids. Row updates only —
+    the caller owns the transaction. Shared by the withdraw view and account
+    deactivation."""
+    if solid.chosen_bid_id:
+        _archive_conversation(solid.chosen_bid_id, now)
+    # Every non-terminal bid closes as ask_withdrawn.
+    solid.bids.filter(status__in=[BidStatus.PENDING, BidStatus.CHOSEN]).update(
+        status=BidStatus.ASK_WITHDRAWN, updated_at=now
+    )
+    solid.status = SolidStatus.WITHDRAWN
+    solid.withdrawn_at = now
+    solid.withdrawn_reason = WithdrawnReason.ASKER
+    solid.save(update_fields=["status", "withdrawn_at", "withdrawn_reason", "updated_at"])
+
+
+def _apply_withdraw_bid(bid, now):
+    """Retract one of the bidder's own non-terminal bids. If it was the chosen bid,
+    the solid falls back to open and its conversation is archived. Row updates only —
+    the caller owns the transaction. Shared by the withdraw view and deactivation."""
+    solid = bid.solid
+    was_chosen = solid.chosen_bid_id == bid.id
+    bid.status = BidStatus.WITHDRAWN_BY_BIDDER
+    bid.save(update_fields=["status", "updated_at"])
+    if was_chosen:
+        _archive_conversation(bid.id, now)
+        solid.status = SolidStatus.OPEN
+        solid.chosen_bid = None
+        solid.save(update_fields=["status", "chosen_bid", "updated_at"])
+
+
 @login_required
 @require_POST
 def withdraw_solid(request, solid_id):
@@ -486,18 +575,8 @@ def withdraw_solid(request, solid_id):
         messages.error(request, "This solid can no longer be withdrawn.")
         return redirect("solid_detail", solid_id=solid.id)
 
-    now = timezone.now()
     with transaction.atomic():
-        if solid.chosen_bid_id:
-            _archive_conversation(solid.chosen_bid_id, now)
-        # Every non-terminal bid closes as ask_withdrawn.
-        solid.bids.filter(status__in=[BidStatus.PENDING, BidStatus.CHOSEN]).update(
-            status=BidStatus.ASK_WITHDRAWN, updated_at=now
-        )
-        solid.status = SolidStatus.WITHDRAWN
-        solid.withdrawn_at = now
-        solid.withdrawn_reason = WithdrawnReason.ASKER
-        solid.save(update_fields=["status", "withdrawn_at", "withdrawn_reason", "updated_at"])
+        _apply_withdraw_solid(solid, timezone.now())
     messages.success(request, "Solid withdrawn.")
     return redirect("solid_detail", solid_id=solid.id)
 
@@ -554,20 +633,10 @@ def withdraw_bid(request, bid_id):
         messages.error(request, "This bid can no longer be withdrawn.")
         return redirect("solid_detail", solid_id=bid.solid_id)
 
-    solid = bid.solid
-    now = timezone.now()
     with transaction.atomic():
-        was_chosen = solid.chosen_bid_id == bid.id
-        bid.status = BidStatus.WITHDRAWN_BY_BIDDER
-        bid.save(update_fields=["status", "updated_at"])
-        if was_chosen:
-            # Backing out of the chosen bid drops the solid back to open.
-            _archive_conversation(bid.id, now)
-            solid.status = SolidStatus.OPEN
-            solid.chosen_bid = None
-            solid.save(update_fields=["status", "chosen_bid", "updated_at"])
+        _apply_withdraw_bid(bid, timezone.now())
     messages.success(request, "Bid withdrawn.")
-    return redirect("solid_detail", solid_id=solid.id)
+    return redirect("solid_detail", solid_id=bid.solid_id)
 
 
 @login_required
