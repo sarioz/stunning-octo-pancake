@@ -75,7 +75,9 @@ class HomePickerMixin(forms.Form):
 
 class SignupForm(HomePickerMixin, forms.Form):
     name = forms.CharField(max_length=120)
-    email = forms.EmailField()
+    email = forms.EmailField(
+        help_text="This is how you'll sign in, and it can't be changed later."
+    )
     password = forms.CharField(widget=forms.PasswordInput, min_length=8)
     date_of_birth = forms.DateField(
         widget=forms.DateInput(attrs={"type": "date"}),
