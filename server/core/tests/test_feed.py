@@ -139,7 +139,7 @@ class FeedNoHomeTests(TestCase):
         self.client.login(email="nohome@example.com", password="pw-nohome@example.com")
         return self.client.get(reverse("feed"))
 
-    def test_nudge_shown_and_all_solids_visible(self):
+    def test_nudge_shown_and_only_remote_visible(self):
         Solid.objects.create(
             asker=self.poster, description="An in-person ask", location_mode=LocationMode.REQUIRED,
             location_point=NEAR, location_label="Somewhere", status=SolidStatus.OPEN,
@@ -150,7 +150,7 @@ class FeedNoHomeTests(TestCase):
         )
         resp = self._get()
         self.assertContains(resp, "Set your home location")
-        self.assertContains(resp, "An in-person ask")  # shown despite no distance basis
+        self.assertNotContains(resp, "An in-person ask")  # no distance basis → hidden
         self.assertContains(resp, "A remote ask")
         self.assertNotContains(resp, "mi away")  # no distances without a home
 

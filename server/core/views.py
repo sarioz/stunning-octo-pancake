@@ -209,9 +209,10 @@ def feed(request):
         base = base.filter(size_hours__lte=max_hours)
 
     if home is None:
-        # No home_point → nothing to measure against: show every open ask
-        # (no distances, no distance filter) and nudge them to set a home.
-        solids = base.order_by("-created_at", "-id")
+        # No home_point → can't rank or filter in-person asks by distance, so those
+        # aren't useful to show. Surface only remote (location-independent) asks and
+        # nudge them to set a home.
+        solids = base.filter(location_mode=LocationMode.REMOTE).order_by("-created_at", "-id")
     else:
         base = base.annotate(distance=GeoDistance("location_point", home))
         loc_q = Q()

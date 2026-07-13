@@ -8,21 +8,23 @@
 <p class="sub">Other people's open asks. Your own live under <a href="{% url 'my_solids' %}">My solids</a>.</p>
 
 {% if nudge_home %}
-<p class="banner">📍 <a href="{% url 'edit_profile' %}">Set your home location</a> to sort in-person solids by how close they are and filter by distance. Until then you're seeing every open ask.</p>
+<p class="banner">📍 <a href="{% url 'edit_profile' %}">Set your home location</a> to see in-person solids near you and filter by distance. Until then you're seeing remote solids only.</p>
 {% endif %}
 
 <form method="get" class="card" id="feed-filter" style="margin-top:14px;">
   <input type="hidden" name="filtered" value="1">
   <div class="row" style="flex-wrap:wrap; gap:14px;">
+    {% if not nudge_home %}
     <div style="flex:1; min-width:150px;">
       <label style="margin-top:0;" for="radius">Max distance</label>
-      <select name="radius" id="radius"{% if nudge_home %} disabled{% endif %}>
+      <select name="radius" id="radius">
         <option value="none"{% if radius_mi is None %} selected{% endif %}>No in-person solids</option>
         {% for mi in radius_presets %}
         <option value="{{ mi }}"{% if radius_mi == mi %} selected{% endif %}>{{ mi }} miles</option>
         {% endfor %}
       </select>
     </div>
+    {% endif %}
     <div style="flex:1; min-width:150px;">
       <label style="margin-top:0;" for="max_hours">Size (max hours)</label>
       <select name="max_hours" id="max_hours">
@@ -36,11 +38,15 @@
       <button class="btn" type="submit">Filter</button>
     </div>
   </div>
+  {% if not nudge_home %}
   <div class="check" style="margin-top:12px;">
     <input type="checkbox" name="remote" value="1" id="remote"{% if include_remote %} checked{% endif %}>
     <label for="remote" style="margin:0; font-weight:600;">Include remote solids <span class="muted small">— fulfillable from anywhere, so the distance filter doesn't apply to them</span></label>
   </div>
   <div class="hint" style="margin-top:8px;">Showing <b>open</b> solids only · in-person solids sorted by proximity. The distance filter limits in-person solids; remote solids show only when the box above is ticked.</div>
+  {% else %}
+  <div class="hint" style="margin-top:8px;">Showing <b>remote</b> open solids only · filter by size. Set a home location to see in-person solids too.</div>
+  {% endif %}
 </form>
 
 {% for s in solids %}
