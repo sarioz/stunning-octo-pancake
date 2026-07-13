@@ -8,6 +8,7 @@ from django.contrib.auth.models import (
 )
 from django.contrib.gis.db import models
 from django.contrib.postgres.indexes import GistIndex
+from django.contrib.sessions.base_session import AbstractBaseSession
 from django.utils import timezone
 
 # Policy constants (mirror the const_* SQL functions in design/data-model.md).
@@ -323,3 +324,32 @@ class GeocoderUsage(models.Model):
 
     def __str__(self):
         return f"{self.hour:%Y-%m-%d %H:00}Z × {self.count}"
+
+
+class Session(AbstractBaseSession):
+    """Server-side session backing cookie auth, per the design's `sessions` table.
+
+    Stored via the custom engine in `core.sessions`: the primary key holds a HASH of
+    the cookie token (never the raw value), so a DB leak can't reconstruct live cookies.
+    `expire_date` (inherited) is the sliding idle expiry; `absolute_expires_at` is the
+    hard cap. Deleting a row = instant revocation (one device, or `WHERE user_id`)."""
+
+    # Override the abstract PK to fit a sha256 hex digest (raw key lives only in the cookie).
+    session_key = models.CharField(max_length=64, primary_key=True)
+    user = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.CASCADE, related_name="sessions"
+    )
+    persistent = models.BooleanField(default=False)  # "remember me"
+    absolute_expires_at = models.DateTimeField()
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.TextField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user"])]  # expire_date is already indexed
+
+    @classmethod
+    def get_session_store_class(cls):
+        from .sessions import SessionStore
+
+        return SessionStore

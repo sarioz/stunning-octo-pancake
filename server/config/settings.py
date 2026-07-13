@@ -29,6 +29,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "core.middleware.SessionActivityMiddleware",  # throttled sliding renewal + audit
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -93,8 +94,19 @@ LOGOUT_REDIRECT_URL = "landing"
 # without one, a stub of recorded responses backs keyless dev + the test suite.
 LOCATIONIQ_API_KEY = os.environ.get("LOCATIONIQ_API_KEY", "")
 
-# Cookie hardening (matches the auth design; the full session policy —
-# absolute cap + sliding idle + per-user revoke + remember-me — is a follow-up).
+# Session policy (see core/sessions.py + core/session_policy.py + core/middleware.py).
+# Custom engine: key stored hashed, per-user revoke, absolute cap, remember-me.
+from core.session_policy import SESSION_IDLE_DEFAULT  # noqa: E402
+
+SESSION_ENGINE = "core.sessions"
+# Default (non-remember) login: a browser-session cookie with the short idle window;
+# "remember me" overrides both via set_expiry at login (see the login view).
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_COOKIE_AGE = int(SESSION_IDLE_DEFAULT.total_seconds())
+
+# Cookie hardening. Secure flags on outside DEBUG (prod is HTTPS).
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG

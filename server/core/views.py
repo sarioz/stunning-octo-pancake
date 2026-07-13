@@ -5,6 +5,7 @@ from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib.auth.views import LoginView as BaseLoginView
 from django.contrib.gis.db.models.functions import Distance as GeoDistance
 from django.contrib.gis.measure import D
 from django.db import IntegrityError, transaction
@@ -22,10 +23,13 @@ from .forms import (
     BidForm,
     DeactivateAccountForm,
     EditProfileForm,
+    LoginForm,
     ResolveForm,
     SignupForm,
     SolidForm,
 )
+from .session_policy import PERSISTENT_FLAG, SESSION_IDLE_REMEMBER
+from .sessions import IP_KEY, UA_KEY, hash_key
 from .geocoding import (
     GEOCODE_CACHE_SECONDS,
     GeocodingError,
@@ -41,6 +45,7 @@ from .models import (
     Conversation,
     LocationMode,
     Message,
+    Session,
     Solid,
     SolidStatus,
     User,
@@ -73,6 +78,36 @@ def signup(request):
     else:
         form = SignupForm()
     return render(request, "signup.html", {"form": form, "home_picker": home_picker})
+
+
+def _client_ip(request):
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
+    if forwarded:
+        return forwarded.split(",")[0].strip()  # first hop = the client
+    return request.META.get("REMOTE_ADDR")
+
+
+class LoginView(BaseLoginView):
+    """Login with a remember-me choice: checked → the persistent idle window,
+    unchecked → a browser-session cookie (windows named in core.session_policy).
+    Also stamps the session with client ip/UA for the audit columns (see
+    core.sessions.create_model_instance)."""
+
+    form_class = LoginForm
+    template_name = "login.html"
+
+    def form_valid(self, form):
+        response = super().form_valid(form)  # auth login: rotates the session key
+        session = self.request.session
+        if form.cleaned_data.get("remember_me"):
+            session[PERSISTENT_FLAG] = True
+            session.set_expiry(int(SESSION_IDLE_REMEMBER.total_seconds()))
+        else:
+            session[PERSISTENT_FLAG] = False
+            session.set_expiry(0)  # browser-session cookie; idle window = SESSION_COOKIE_AGE
+        session[IP_KEY] = _client_ip(self.request)
+        session[UA_KEY] = (self.request.META.get("HTTP_USER_AGENT") or "")[:500]
+        return response
 
 
 def _feed_include_remote(request):
@@ -290,9 +325,13 @@ def change_password(request):
         form = PasswordChangeForm(request.user, request.POST)
         if form.is_valid():
             form.save()
-            # Changing the password rotates the session-auth hash, invalidating every
-            # OTHER session on its next request; re-prime the current one so we stay in.
+            # Changing the password rotates the session-auth hash (invalidating other
+            # sessions on their next request); re-prime the current one so we stay in,
+            # then eagerly delete the user's other session rows now.
             update_session_auth_hash(request, form.user)
+            Session.objects.filter(user=request.user).exclude(
+                session_key=hash_key(request.session.session_key)
+            ).delete()
             messages.success(request, "Password changed. Other sessions have been signed out.")
             return redirect("account")
     else:
@@ -326,6 +365,17 @@ def deactivate_account(request):
     else:
         form = DeactivateAccountForm(request.user)
     return render(request, "deactivate_account.html", {"form": form})
+
+
+@login_required
+@require_POST
+def logout_everywhere(request):
+    """Revoke every session for the user (this device included) — one delete on the
+    per-user-indexed session table."""
+    Session.objects.filter(user=request.user).delete()
+    logout(request)
+    messages.success(request, "Signed out on all devices.")
+    return redirect("login")
 
 
 @login_required

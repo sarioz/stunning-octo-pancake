@@ -22,6 +22,18 @@
 <div class="card">
   <div class="row spread">
     <div>
+      <b>Signed-in devices</b>
+      <p class="muted small" style="margin:2px 0 0;">Sign out everywhere, including this device.</p>
+    </div>
+    <form method="post" action="{% url 'logout_everywhere' %}">{% csrf_token %}
+      <button class="btn sm ghost" type="submit">Sign out everywhere</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row spread">
+    <div>
       <b>Deactivate account</b>
       <p class="muted small" style="margin:2px 0 0;">Close your open asks and bids and remove your profile.</p>
     </div>

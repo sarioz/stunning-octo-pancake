@@ -6,7 +6,7 @@ from . import views
 urlpatterns = [
     path("", views.landing, name="landing"),
     path("signup/", views.signup, name="signup"),
-    path("login/", auth_views.LoginView.as_view(template_name="login.html"), name="login"),
+    path("login/", views.LoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("feed/", views.feed, name="feed"),
     path("places/search", views.places_search, name="places_search"),
@@ -15,6 +15,7 @@ urlpatterns = [
     path("me/account/", views.account, name="account"),
     path("me/password/", views.change_password, name="change_password"),
     path("me/deactivate/", views.deactivate_account, name="deactivate_account"),
+    path("me/logout-everywhere/", views.logout_everywhere, name="logout_everywhere"),
     path("users/<uuid:user_id>/", views.profile, name="profile"),
     path("solids/new/", views.new_solid, name="new_solid"),
     path("solids/<uuid:solid_id>/", views.solid_detail, name="solid_detail"),

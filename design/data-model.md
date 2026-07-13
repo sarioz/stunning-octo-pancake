@@ -132,7 +132,9 @@ CREATE INDEX sessions_expires_idx ON sessions(expires_at);
 - **Sliding renewal, cheaply:** on activity push `expires_at` + `last_seen_at` forward by the idle window — but only *write* when more than `const_session_renew_throttle()` has elapsed since `last_seen_at`, so it's a read per request and a bounded write rate.
 - **"Remember me":** unchecked → `persistent = false`, a browser-session cookie (no `Max-Age`) + the `const_session_idle_default()` window; checked → `persistent = true`, a persistent cookie + `const_session_idle_remember()`. Both stay bounded by the absolute cap.
 - **Rotation:** issue a fresh `id`/`token_hash` on login (defeats session fixation) and on password change — where we also revoke the user's *other* sessions (`WHERE user_id = $1 AND id <> :current`), so a password change boots any attacker.
-- **Step-up re-auth:** the most sensitive actions (change email/password, delete account) require re-entering the password even within a valid session.
+- **Step-up re-auth:** the most sensitive actions (change password, deactivate account) require re-entering the password even within a valid session.
+
+> **Implemented** as a **custom Django session engine** (`core.sessions`) over Django's DB backend, not a hand-rolled table — the concrete table is `core_session`. Mapping to the sketch above: the primary key stores the **hashed** key (this doc's `token_hash`), `expire_date` is the sliding idle expiry (`expires_at`), plus `absolute_expires_at`, `persistent`, `last_seen_at`, `ip`, `user_agent`, and a nullable `user` FK. Revocation is a **row DELETE** (per-device or `WHERE user_id`) rather than `revoked_at`. The idle slide + `ip`/UA capture live in `SessionActivityMiddleware`; the hard cap is enforced on every load; `manage.py sweep_sessions` purges expired rows. Durations mirror the `const_session_*` functions in `core/session_policy.py`.
 
 ---
 

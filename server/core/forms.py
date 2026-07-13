@@ -2,6 +2,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django import forms
+from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.gis.geos import Point
 from django.utils import timezone
@@ -155,6 +156,13 @@ def _expiry_label(days):
 
 def _expiry_choices():
     return [(str(d), _expiry_label(d)) for d in sorted(set(EXPIRY_PRESET_DAYS))]
+
+
+class LoginForm(AuthenticationForm):
+    """Adds a remember-me checkbox to Django's auth form; the login view maps it to
+    the persistent vs. browser-session idle window (see core.session_policy)."""
+
+    remember_me = forms.BooleanField(required=False, label="Keep me signed in on this device")
 
 
 class DeactivateAccountForm(forms.Form):
