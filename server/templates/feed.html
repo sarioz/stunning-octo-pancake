@@ -11,7 +11,7 @@
 <p class="banner">📍 <a href="{% url 'edit_profile' %}">Set your home location</a> to sort in-person solids by how close they are and filter by distance. Until then you're seeing every open ask.</p>
 {% endif %}
 
-<form method="get" class="card" style="margin-top:14px;">
+<form method="get" class="card" id="feed-filter" style="margin-top:14px;">
   <input type="hidden" name="filtered" value="1">
   <div class="row" style="flex-wrap:wrap; gap:14px;">
     <div style="flex:1; min-width:150px;">
@@ -26,13 +26,13 @@
     <div style="flex:1; min-width:150px;">
       <label style="margin-top:0;" for="max_hours">Size (max hours)</label>
       <select name="max_hours" id="max_hours">
-        <option value="">Any</option>
         {% for h in hours_presets %}
         <option value="{{ h }}"{% if max_hours == h %} selected{% endif %}>≤ {{ h }} hour{{ h|pluralize }}</option>
         {% endfor %}
+        <option value=""{% if max_hours is None %} selected{% endif %}>Any</option>
       </select>
     </div>
-    <div style="align-self:flex-end;">
+    <div style="align-self:flex-end;" id="feed-filter-actions">
       <button class="btn" type="submit">Filter</button>
     </div>
   </div>
@@ -60,4 +60,18 @@
 {% empty %}
 <p class="muted">No open solids match these filters. <a href="{% url 'feed' %}">Reset filters</a> or <a href="{% url 'new_solid' %}">post one</a>.</p>
 {% endfor %}
+
+<script>
+(function () {
+  // Progressive enhancement: with JS, changing any filter applies instantly, so
+  // the manual Filter button is redundant and hidden. The no-JS path keeps it.
+  const form = document.getElementById("feed-filter");
+  if (!form) return;
+  const actions = document.getElementById("feed-filter-actions");
+  if (actions) actions.hidden = true;
+  form.querySelectorAll("select, input[type=checkbox]").forEach(function (el) {
+    el.addEventListener("change", function () { form.submit(); });
+  });
+})();
+</script>
 {% endblock %}
