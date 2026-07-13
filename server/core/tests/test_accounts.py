@@ -66,6 +66,15 @@ class SignupTests(TestCase):
         self.assertContains(resp, "data-place-picker")  # picker present
         self.assertContains(resp, "Shown to all signed-in members")  # LinkedIn notice
 
+    def test_missing_email_renders_inline_error(self):
+        # The form is novalidate (native validation collides with Firefox autofill),
+        # so a blank required field must surface as a server-rendered inline error.
+        before = User.objects.count()
+        resp = self._post(email="")
+        self.assertEqual(resp.status_code, 200)  # re-rendered, not redirected
+        self.assertContains(resp, "This field is required.")
+        self.assertEqual(User.objects.count(), before)  # nothing created
+
 
 class AccountMenuTests(TestCase):
     def setUp(self):
