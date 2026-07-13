@@ -84,7 +84,7 @@ class DeactivateAccountTests(TestCase):
     def test_deactivate_soft_deletes_and_logs_out(self):
         self.login_me()
         resp = self._deactivate()
-        self.assertRedirects(resp, reverse("landing"))
+        self.assertRedirects(resp, reverse("login"))
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_active)
         self.assertIsNotNone(self.user.deactivated_at)
@@ -179,7 +179,7 @@ class DeactivateCascadeTests(TestCase):
         resp = self.client.post(
             reverse("deactivate_account"), {"password": _pw(self.u), "understand": "on"}
         )
-        self.assertRedirects(resp, reverse("landing"))
+        self.assertRedirects(resp, reverse("login"))
 
         for obj in (open_ask, inprog_ask, resolved_ask, d_open, e_inprog, f_resolved,
                     open_bid, inprog_bid, resolved_bid, u_pending, u_chosen, u_fulfilled,

@@ -361,7 +361,9 @@ def deactivate_account(request):
                 user.save(update_fields=["is_active", "deactivated_at", "updated_at"])
                 logout(request)  # flush the session; is_active=False blocks re-login
             messages.success(request, "Your account has been deactivated.")
-            return redirect("landing")
+            # Land on the sign-in page (not the anonymous marketing hero, which would
+            # invite a just-deactivated user to sign up again).
+            return redirect("login")
     else:
         form = DeactivateAccountForm(request.user)
     return render(request, "deactivate_account.html", {"form": form})
