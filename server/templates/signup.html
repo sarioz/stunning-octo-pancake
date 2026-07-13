@@ -4,10 +4,7 @@
 <h1>Create your account</h1>
 <p class="sub">18+ only. We keep just your birth year, never the full date.</p>
 <div class="card" style="max-width:520px;">
-  {# novalidate: skip the browser's native validation UI. On Firefox its login
-     autofill panel ("Manage Passwords") pops over the focused email field and hides
-     the native message; instead we let the form POST and render Django's inline
-     field errors (e.g. "This field is required."). #}
+  {# novalidate: native validation UI collides with Firefox's password-manager autofill on the email field, so we POST and render Django's inline errors instead. #}
   <form method="post" novalidate>{% csrf_token %}
     {% if form.non_field_errors %}<p class="banner danger">{{ form.non_field_errors|join:" " }}</p>{% endif %}
     <p>{{ form.name.label_tag }} {{ form.name }}{{ form.name.errors }}</p>
