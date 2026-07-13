@@ -94,8 +94,8 @@ class SignupForm(HomePickerMixin, forms.Form):
     )
     linkedin_url = forms.URLField(
         required=False,
-        label="LinkedIn URL",
-        help_text="Optional. Shown to all signed-in members.",
+        label="LinkedIn URL (optional)",  # match the home field's "(optional)" label
+        help_text="Shown to all signed-in members.",
     )
     agree_18 = forms.BooleanField(required=True, label="I confirm I am 18 or older.")
     agree_no_money = forms.BooleanField(
