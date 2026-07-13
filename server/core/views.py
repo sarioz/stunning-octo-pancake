@@ -226,6 +226,8 @@ def feed(request):
             solids = base.none()
         else:
             # In-person by ascending distance first, then remote (null distance).
+            # Ties (equal distance, and the whole null-distance remote group) fall
+            # through to reverse-chronological; -id is a final exact tiebreaker.
             solids = base.filter(loc_q).order_by(
                 F("distance").asc(nulls_last=True), "-created_at", "-id"
             )
