@@ -5,12 +5,12 @@
   --ink: #2b2b2b;
   --muted: #7a756c;
   --line: #e8e2d8;
-  --accent: #e8743b;      /* warm orange — "lighthearted, ask for help" */
-  --accent-soft: #fdeee6;
+  --accent: #F58426;      /* warm orange — "lighthearted, ask for help" */
+  --accent-soft: #fef0e5;
   --green: #3f9b6d;
   --green-soft: #e6f4ec;
-  --blue: #3b78e8;
-  --blue-soft: #e7eefc;
+  --blue: #006BB6;        /* deep blue — the orange's complement */
+  --blue-soft: #e1eef8;
   --amber: #b8860b;
   --amber-soft: #fbf3df;
   --grey-soft: #f0ece4;
@@ -37,8 +37,13 @@ a:hover { text-decoration: underline; }
   border-bottom: 1px solid var(--line);
   position: sticky; top: 0; z-index: 10;
 }
+/* Brand accent bar: the orange + blue pairing across the top of every page. */
+.topbar::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--blue));
+}
 .brand { font-weight: 800; font-size: 20px; color: var(--accent); letter-spacing: -.5px; }
-.brand span { color: var(--ink); }
+.brand span { color: var(--blue); }  /* two-tone mark: orange "Solid" + blue dot */
 .topbar nav { display: flex; gap: 16px; margin-left: auto; align-items: center; }
 .topbar nav a { color: var(--muted); font-weight: 600; font-size: 14px; }
 .topbar nav a:hover { color: var(--ink); text-decoration: none; }
@@ -133,10 +138,15 @@ a.card:hover { border-color: var(--accent); }
 
 /* Forms */
 label { display:block; font-weight: 700; font-size: 14px; margin: 14px 0 6px; }
-input[type=text], input[type=url], input[type=number], textarea, select {
+input[type=text], input[type=url], input[type=number], input[type=email],
+input[type=password], textarea, select {
   width: 100%; padding: 11px 12px; border: 1px solid var(--line);
   border-radius: 10px; font-size: 15px; background: #fff; color: var(--ink);
   font-family: inherit;
+}
+input[type=text]:focus, input[type=url]:focus, input[type=number]:focus,
+input[type=email]:focus, input[type=password]:focus, textarea:focus, select:focus {
+  outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft);
 }
 textarea { min-height: 90px; resize: vertical; }
 .hint { font-size: 12.5px; color: var(--muted); margin-top: 5px; }
