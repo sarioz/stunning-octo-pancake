@@ -14,10 +14,10 @@
       <a href="{% url 'feed' %}">Feed</a>
       <a href="{% url 'my_solids' %}">My solids</a>
       <a href="{% url 'inbox' %}">Messages</a>
+      <a class="btn sm" href="{% url 'new_solid' %}">+ Ask for a solid</a>
       <a class="notif-link" id="notif-link" href="{% url 'notifications' %}"
          data-count-url="{% url 'notifications_unread_count' %}" data-poll-ms="{{ notification_poll_ms }}"
          aria-label="Notifications">🔔{% if notification_unread_count %}<span class="notif-badge">{{ notification_unread_count }}</span>{% endif %}</a>
-      <a class="btn sm" href="{% url 'new_solid' %}">+ Ask for a solid</a>
       <div class="menu" id="user-menu">
         <button class="avatar-btn" id="user-menu-btn" type="button"
                 aria-haspopup="true" aria-expanded="false" aria-label="Account menu">
