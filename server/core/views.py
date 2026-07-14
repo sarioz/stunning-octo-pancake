@@ -11,9 +11,10 @@ from django.contrib.auth.views import LoginView as BaseLoginView
 from django.contrib.gis.db.models.functions import Distance as GeoDistance
 from django.contrib.gis.measure import D
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, F, IntegerField, Q, Sum, When
+from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Sum, When
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
@@ -26,6 +27,7 @@ from .forms import (
     DeactivateAccountForm,
     EditProfileForm,
     LoginForm,
+    ReportForm,
     ResolveForm,
     SignupForm,
     SolidForm,
@@ -47,10 +49,12 @@ from .models import (
     Conversation,
     LocationMode,
     Message,
+    Report,
     Session,
     Solid,
     SolidStatus,
     User,
+    UserBlock,
     WithdrawnReason,
 )
 
@@ -187,6 +191,15 @@ def _feed_keyset_q(cursor, home):
     return Q(distance__gt=dm) | (Q(distance=dm) & older) | Q(location_point__isnull=True)
 
 
+def _walled_user_ids(user):
+    """IDs of users walled off from `user` by a block in either direction — a block is
+    stored one-way but enforced symmetrically. Used to hide each party from the other
+    across feed, solid detail, bidding, and reporting."""
+    made = UserBlock.objects.filter(blocker=user).values_list("blocked_id", flat=True)
+    received = UserBlock.objects.filter(blocked=user).values_list("blocker_id", flat=True)
+    return set(made) | set(received)
+
+
 @login_required
 def feed(request):
     now = timezone.now()
@@ -203,6 +216,8 @@ def feed(request):
         # Already bid on it? Re-bidding is forbidden however the bid ended (incl.
         # an asker reopening after releasing you), so the feed action is dead.
         .exclude(bids__bidder=request.user)
+        # Hide asks from anyone walled off by a block (in either direction).
+        .exclude(asker_id__in=_walled_user_ids(request.user))
         .select_related("asker")
     )
     if max_hours is not None:
@@ -312,6 +327,16 @@ def places_search(request):
 @login_required
 def profile(request, user_id):
     person = get_object_or_404(User, pk=user_id, is_active=True)
+    is_self = person.id == request.user.id
+
+    # Existence-hiding: if they've blocked me, their profile 404s (I can't reach them).
+    # If I've blocked them, I still see it — in a blocked state, with an unblock control.
+    i_blocked = them_blocked_me = False
+    if not is_self:
+        i_blocked = UserBlock.objects.filter(blocker=request.user, blocked=person).exists()
+        them_blocked_me = UserBlock.objects.filter(blocker=person, blocked=request.user).exists()
+        if them_blocked_me:
+            raise Http404
 
     # History is derived, not stored (no counters to drift) — see data-model.md.
     completed = Bid.objects.filter(bidder=person, status=BidStatus.FULFILLED).aggregate(
@@ -326,7 +351,8 @@ def profile(request, user_id):
         "profile.html",
         {
             "person": person,
-            "is_self": person.id == request.user.id,
+            "is_self": is_self,
+            "i_blocked": i_blocked,
             "collection": earned_solids(person),
             "completed_count": completed["n"] or 0,
             "completed_hours": completed["hours"] or 0,
@@ -517,6 +543,9 @@ def solid_detail(request, solid_id):
         Solid.objects.select_related("asker", "chosen_bid__bidder"), pk=solid_id
     )
     is_asker = solid.asker_id == request.user.id
+    # A walled asker's solid is hidden from you (and vice versa) — 404, don't confirm it.
+    if not is_asker and solid.asker_id in _walled_user_ids(request.user):
+        raise Http404
     # The precise address is private: only the asker and the chosen helper see it.
     is_chosen_helper = bool(
         solid.chosen_bid_id and solid.chosen_bid.bidder_id == request.user.id
@@ -528,6 +557,7 @@ def solid_detail(request, solid_id):
     }
     if is_asker:
         # Chosen bid first (it's what the asker cares about), then the rest newest-first.
+        # `reported` flags bids the asker already has an open report against.
         context["bids"] = (
             solid.bids.select_related("bidder")
             .annotate(
@@ -535,7 +565,12 @@ def solid_detail(request, solid_id):
                     When(pk=solid.chosen_bid_id, then=0),
                     default=1,
                     output_field=IntegerField(),
-                )
+                ),
+                reported=Exists(
+                    Report.objects.filter(
+                        reporter=request.user, bid=OuterRef("pk"), handled_at__isnull=True
+                    )
+                ),
             )
             .order_by("is_chosen", "-created_at")
         )
@@ -546,6 +581,10 @@ def solid_detail(request, solid_id):
             my_bid is None and solid.status == SolidStatus.OPEN
         )
         context["bid_form"] = BidForm()
+        # Suppress the "Report this ask" link once they've filed an open report on it.
+        context["reported_ask"] = Report.objects.filter(
+            reporter=request.user, solid=solid, handled_at__isnull=True
+        ).exists()
 
     # Surface the conversation to its participants once a bid is chosen.
     if solid.chosen_bid_id:
@@ -561,6 +600,8 @@ def place_bid(request, solid_id):
     solid = get_object_or_404(Solid, pk=solid_id)
     if solid.asker_id == request.user.id:
         return HttpResponseForbidden("You can't bid on your own solid.")
+    if solid.asker_id in _walled_user_ids(request.user):
+        raise Http404  # walled: the solid is invisible to you, so bidding 404s too
     if solid.status != SolidStatus.OPEN:
         messages.error(request, "This solid is no longer open for bids.")
         return redirect("solid_detail", solid_id=solid.id)
@@ -681,6 +722,39 @@ def _apply_withdraw_bid(bid, now):
         solid.status = SolidStatus.OPEN
         solid.chosen_bid = None
         solid.save(update_fields=["status", "chosen_bid", "updated_at"])
+
+
+def _terminate_bid_on_block(bid, terminal_status, now):
+    """End one non-terminal bid severed by a block. A chosen bid also drops its solid
+    back to open and archives its thread (like a fall-through / bidder-bail). Row updates
+    only — caller owns the transaction."""
+    solid = bid.solid
+    was_chosen = solid.chosen_bid_id == bid.id
+    bid.status = terminal_status
+    bid.save(update_fields=["status", "updated_at"])
+    if was_chosen:
+        _archive_conversation(bid.id, now)
+        solid.status = SolidStatus.OPEN
+        solid.chosen_bid = None
+        solid.save(update_fields=["status", "chosen_bid", "updated_at"])
+
+
+def _apply_block_cascade(blocker, blocked, now):
+    """Sever EVERY live arrangement between the pair, in both roles — a pair may hold
+    several live threads at once, and a block ends all of them. Each non-terminal bid's
+    terminal status is keyed to the blocker's role in THAT bid: blocker-as-asker →
+    canceled_by_asker; blocker-as-bidder → withdrawn_by_bidder. Row updates only — caller
+    owns the transaction. (A bid is only ever between a solid's asker and its bidder, so
+    these two querysets cover every bid between the two users.)"""
+    live = [BidStatus.PENDING, BidStatus.CHOSEN]
+    for bid in Bid.objects.select_related("solid").filter(
+        solid__asker=blocker, bidder=blocked, status__in=live
+    ):
+        _terminate_bid_on_block(bid, BidStatus.CANCELED_BY_ASKER, now)
+    for bid in Bid.objects.select_related("solid").filter(
+        bidder=blocker, solid__asker=blocked, status__in=live
+    ):
+        _terminate_bid_on_block(bid, BidStatus.WITHDRAWN_BY_BIDDER, now)
 
 
 @login_required
@@ -879,3 +953,157 @@ def post_message(request, conversation_id):
     if wants_json:
         return JsonResponse({"message": _serialize_message(message, request.user)})
     return redirect("conversation", conversation_id=convo.id)
+
+
+# --- Safety: blocks & reports ------------------------------------------------
+
+
+@login_required
+@require_POST
+def block_user(request, user_id):
+    person = get_object_or_404(User, pk=user_id, is_active=True)
+    if person.id == request.user.id:
+        return HttpResponseForbidden("You can't block yourself.")
+    with transaction.atomic():
+        _, created = UserBlock.objects.get_or_create(blocker=request.user, blocked=person)
+        if created:  # first block → sever every live arrangement between the pair
+            _apply_block_cascade(request.user, person, timezone.now())
+    messages.success(
+        request, f"You've blocked {person.name}. They can no longer see or contact you."
+    )
+    return redirect("profile", user_id=person.id)
+
+
+@login_required
+@require_POST
+def unblock_user(request, user_id):
+    # No is_active filter: a deactivated user can still be unblocked. Restores visibility
+    # going forward only — severed arrangements stay terminal.
+    person = get_object_or_404(User, pk=user_id)
+    UserBlock.objects.filter(blocker=request.user, blocked=person).delete()
+    messages.success(request, f"You've unblocked {person.name}.")
+    return redirect("profile", user_id=person.id)
+
+
+@login_required
+def blocks(request):
+    rows = (
+        UserBlock.objects.filter(blocker=request.user)
+        .select_related("blocked")
+        .order_by("-created_at")
+    )
+    return render(request, "blocks.html", {"blocks": rows})
+
+
+def _already_reported(user, reported_user, context_fk):
+    """True if `user` has an open (unhandled) report against the same target — the same
+    artifact, or the same person when there's no artifact. Blocks duplicate filings; a
+    handled report doesn't count, so the same thing can be re-reported if it recurs."""
+    qs = Report.objects.filter(
+        reporter=user, reported_user=reported_user, handled_at__isnull=True
+    )
+    if context_fk:
+        qs = qs.filter(**context_fk)
+    else:
+        qs = qs.filter(solid__isnull=True, bid__isnull=True, message__isnull=True)
+    return qs.exists()
+
+
+def _handle_report(request, *, reported_user, context_label, back_url, **context_fk):
+    """Render/handle the report form for a subject user + optional context artifact.
+    `context_fk` is at most one of solid=/bid=/message= set from the reported object."""
+    if reported_user.id == request.user.id:
+        return HttpResponseForbidden("You can't report yourself.")
+    if _already_reported(request.user, reported_user, context_fk):
+        messages.info(request, "You've already reported this — our team is reviewing it.")
+        return redirect(back_url)
+    if request.method == "POST":
+        form = ReportForm(request.POST)
+        if form.is_valid():
+            report = form.save(commit=False)
+            report.reporter = request.user
+            report.reported_user = reported_user
+            for field, obj in context_fk.items():
+                setattr(report, field, obj)
+            report.save()
+            # Confirmation offers a follow-up block (report ≠ block; we keep them
+            # distinct but let the reporter act on both together).
+            already_blocked = UserBlock.objects.filter(
+                blocker=request.user, blocked=reported_user
+            ).exists()
+            return render(
+                request,
+                "report_done.html",
+                {
+                    "reported_user": reported_user,
+                    "back_url": back_url,
+                    "offer_block": reported_user.is_active and not already_blocked,
+                },
+            )
+    else:
+        form = ReportForm()
+    return render(
+        request,
+        "report.html",
+        {
+            "form": form,
+            "reported_user": reported_user,
+            "context_label": context_label,
+            "back_url": back_url,
+        },
+    )
+
+
+@login_required
+def report_user(request, user_id):
+    person = get_object_or_404(User, pk=user_id, is_active=True)
+    return _handle_report(
+        request,
+        reported_user=person,
+        context_label=person.name,
+        back_url=reverse("profile", args=[person.id]),
+    )
+
+
+@login_required
+def report_solid(request, solid_id):
+    solid = get_object_or_404(Solid.objects.select_related("asker"), pk=solid_id)
+    if solid.asker_id in _walled_user_ids(request.user):
+        raise Http404  # can't report a solid you can't see
+    return _handle_report(
+        request,
+        reported_user=solid.asker,
+        solid=solid,
+        context_label=f"this ask — “{solid.description[:60]}”",
+        back_url=reverse("solid_detail", args=[solid.id]),
+    )
+
+
+@login_required
+def report_bid(request, bid_id):
+    bid = get_object_or_404(Bid.objects.select_related("solid", "bidder"), pk=bid_id)
+    if bid.solid.asker_id != request.user.id:
+        raise Http404  # bids are visible only to their solid's asker
+    return _handle_report(
+        request,
+        reported_user=bid.bidder,
+        bid=bid,
+        context_label=f"{bid.bidder.name}'s bid",
+        back_url=reverse("solid_detail", args=[bid.solid_id]),
+    )
+
+
+@login_required
+def report_message(request, message_id):
+    message = get_object_or_404(
+        Message.objects.select_related("sender", "conversation"), pk=message_id
+    )
+    if not message.conversation.is_participant(request.user):
+        raise Http404  # only participants can see (or report) a message
+    return _handle_report(
+        request,
+        reported_user=message.sender,
+        message=message,
+        context_label="this message",
+        back_url=reverse("conversation", args=[message.conversation_id]),
+    )

@@ -1,0 +1,339 @@
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from core.models import (
+    Bid,
+    BidStatus,
+    Conversation,
+    LocationMode,
+    Message,
+    Report,
+    ReportReason,
+    Solid,
+    SolidStatus,
+    UserBlock,
+)
+from .factories import make_user
+
+
+def _remote_solid(asker, description):
+    return Solid.objects.create(
+        asker=asker,
+        description=description,
+        location_mode=LocationMode.REMOTE,
+        status=SolidStatus.OPEN,
+    )
+
+
+def _choose(asker, helper, description="Help me move"):
+    """Post a remote solid by `asker`, have `helper` bid, and choose it — returning
+    (solid, bid, conversation) in the in_progress state."""
+    solid = _remote_solid(asker, description)
+    bid = Bid.objects.create(solid=solid, bidder=helper, status=BidStatus.PENDING)
+    solid.status = SolidStatus.IN_PROGRESS
+    solid.chosen_bid = bid
+    solid.save()
+    bid.status = BidStatus.CHOSEN
+    bid.save()
+    convo = Conversation.objects.create(bid=bid, solid=solid, asker=asker, helper=helper)
+    return solid, bid, convo
+
+
+class BlockCascadeTests(TestCase):
+    def setUp(self):
+        self.asker = make_user("asker@example.com", "Ada Asker")
+        self.helper = make_user("helper@example.com", "Hank Helper")
+
+    def _login(self, who):
+        self.client.login(email=who.email, password="pw-" + who.email)
+
+    def test_asker_blocks_helper_releases_chosen_bid(self):
+        solid, bid, convo = _choose(self.asker, self.helper)
+        self._login(self.asker)
+        self.client.post(reverse("block_user", args=[self.helper.id]))
+
+        bid.refresh_from_db(); solid.refresh_from_db(); convo.refresh_from_db()
+        self.assertEqual(bid.status, BidStatus.CANCELED_BY_ASKER)  # blocker is the asker
+        self.assertEqual(solid.status, SolidStatus.OPEN)
+        self.assertIsNone(solid.chosen_bid_id)
+        self.assertIsNotNone(convo.archived_at)
+
+    def test_helper_blocks_asker_retracts_as_bidder(self):
+        solid, bid, convo = _choose(self.asker, self.helper)
+        self._login(self.helper)
+        self.client.post(reverse("block_user", args=[self.asker.id]))
+
+        bid.refresh_from_db(); solid.refresh_from_db(); convo.refresh_from_db()
+        self.assertEqual(bid.status, BidStatus.WITHDRAWN_BY_BIDDER)  # blocker is the bidder
+        self.assertEqual(solid.status, SolidStatus.OPEN)
+        self.assertIsNotNone(convo.archived_at)
+
+    def test_pending_bid_severed(self):
+        solid = _remote_solid(self.asker, "Proofread")
+        bid = Bid.objects.create(solid=solid, bidder=self.helper, status=BidStatus.PENDING)
+        self._login(self.asker)
+        self.client.post(reverse("block_user", args=[self.helper.id]))
+        bid.refresh_from_db()
+        self.assertEqual(bid.status, BidStatus.CANCELED_BY_ASKER)
+
+    def test_block_severs_all_arrangements_both_roles(self):
+        # A chose H on S1 (A=asker); H chose A on S2 (A=bidder). One block ends both.
+        s1, b1, c1 = _choose(self.asker, self.helper, "A needs help")
+        s2, b2, c2 = _choose(self.helper, self.asker, "H needs help")
+        self._login(self.asker)
+        self.client.post(reverse("block_user", args=[self.helper.id]))
+
+        b1.refresh_from_db(); s1.refresh_from_db(); c1.refresh_from_db()
+        b2.refresh_from_db(); s2.refresh_from_db(); c2.refresh_from_db()
+        self.assertEqual(b1.status, BidStatus.CANCELED_BY_ASKER)     # A is asker on S1
+        self.assertEqual(b2.status, BidStatus.WITHDRAWN_BY_BIDDER)   # A is bidder on S2
+        self.assertEqual(s1.status, SolidStatus.OPEN)
+        self.assertEqual(s2.status, SolidStatus.OPEN)
+        self.assertIsNotNone(c1.archived_at)
+        self.assertIsNotNone(c2.archived_at)
+
+    def test_resolved_history_untouched_by_block(self):
+        solid = _remote_solid(self.asker, "Already done")
+        bid = Bid.objects.create(solid=solid, bidder=self.helper, status=BidStatus.FULFILLED)
+        solid.status = SolidStatus.RESOLVED
+        solid.actual_hours = 2
+        solid.save()
+        self._login(self.asker)
+        self.client.post(reverse("block_user", args=[self.helper.id]))
+        bid.refresh_from_db(); solid.refresh_from_db()
+        self.assertEqual(bid.status, BidStatus.FULFILLED)  # terminal history preserved
+        self.assertEqual(solid.status, SolidStatus.RESOLVED)
+
+    def test_block_is_idempotent(self):
+        self._login(self.asker)
+        url = reverse("block_user", args=[self.helper.id])
+        self.client.post(url)
+        self.client.post(url)  # second time: no duplicate row, no error
+        self.assertEqual(
+            UserBlock.objects.filter(blocker=self.asker, blocked=self.helper).count(), 1
+        )
+
+    def test_cannot_block_self(self):
+        self._login(self.asker)
+        resp = self.client.post(reverse("block_user", args=[self.asker.id]))
+        self.assertEqual(resp.status_code, 403)
+
+    def test_unblock_removes_row_but_not_arrangement(self):
+        solid, bid, convo = _choose(self.asker, self.helper)
+        self._login(self.asker)
+        self.client.post(reverse("block_user", args=[self.helper.id]))
+        self.client.post(reverse("unblock_user", args=[self.helper.id]))
+        self.assertFalse(
+            UserBlock.objects.filter(blocker=self.asker, blocked=self.helper).exists()
+        )
+        bid.refresh_from_db(); solid.refresh_from_db()
+        self.assertEqual(bid.status, BidStatus.CANCELED_BY_ASKER)  # stays terminal
+        self.assertEqual(solid.status, SolidStatus.OPEN)
+
+
+class BlockVisibilityTests(TestCase):
+    def setUp(self):
+        self.viewer = make_user("viewer@example.com", "Val Viewer")  # no home → remote feed
+        self.poster = make_user("poster@example.com", "Pat Poster")
+
+    def _login_viewer(self):
+        self.client.login(email="viewer@example.com", password="pw-viewer@example.com")
+
+    def test_feed_hides_when_viewer_blocked_poster(self):
+        _remote_solid(self.poster, "Walk my dog")
+        UserBlock.objects.create(blocker=self.viewer, blocked=self.poster)
+        self._login_viewer()
+        resp = self.client.get(reverse("feed"))
+        self.assertNotContains(resp, "Walk my dog")
+
+    def test_feed_hides_when_poster_blocked_viewer(self):
+        # Symmetric: a block by the poster also hides their solid from the viewer.
+        _remote_solid(self.poster, "Walk my dog")
+        UserBlock.objects.create(blocker=self.poster, blocked=self.viewer)
+        self._login_viewer()
+        resp = self.client.get(reverse("feed"))
+        self.assertNotContains(resp, "Walk my dog")
+
+    def test_solid_detail_404_when_walled(self):
+        solid = _remote_solid(self.poster, "Walk my dog")
+        UserBlock.objects.create(blocker=self.poster, blocked=self.viewer)
+        self._login_viewer()
+        resp = self.client.get(reverse("solid_detail", args=[solid.id]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_place_bid_404_when_walled(self):
+        solid = _remote_solid(self.poster, "Walk my dog")
+        UserBlock.objects.create(blocker=self.viewer, blocked=self.poster)
+        self._login_viewer()
+        resp = self.client.post(reverse("place_bid", args=[solid.id]), {"note": "hi"})
+        self.assertEqual(resp.status_code, 404)
+        self.assertFalse(Bid.objects.filter(solid=solid, bidder=self.viewer).exists())
+
+    def test_profile_blocked_by_them_404s(self):
+        UserBlock.objects.create(blocker=self.poster, blocked=self.viewer)
+        self._login_viewer()
+        resp = self.client.get(reverse("profile", args=[self.poster.id]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_profile_i_blocked_shows_blocked_state(self):
+        UserBlock.objects.create(blocker=self.viewer, blocked=self.poster)
+        self._login_viewer()
+        resp = self.client.get(reverse("profile", args=[self.poster.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "You've blocked")
+        self.assertContains(resp, reverse("unblock_user", args=[self.poster.id]))
+
+    def test_blocks_management_page_lists_blocked(self):
+        UserBlock.objects.create(blocker=self.viewer, blocked=self.poster)
+        self._login_viewer()
+        resp = self.client.get(reverse("blocks"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, self.poster.name)
+        self.assertContains(resp, reverse("unblock_user", args=[self.poster.id]))
+
+
+class ReportTests(TestCase):
+    def setUp(self):
+        self.reporter = make_user("reporter@example.com", "Rex Reporter")
+        self.subject = make_user("subject@example.com", "Sam Subject")
+
+    def _login_reporter(self):
+        self.client.login(email="reporter@example.com", password="pw-reporter@example.com")
+
+    def test_report_form_renders(self):
+        solid = _remote_solid(self.subject, "Sketchy ask")
+        self._login_reporter()
+        resp = self.client.get(reverse("report_solid", args=[solid.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Why are you reporting this?")
+        self.assertContains(resp, "Sketchy ask")  # context_label echoes the ask
+        self.assertContains(resp, "Offering money")  # money in either direction
+        self.assertNotContains(resp, "---------")  # no auto blank radio option
+
+    def test_report_user_no_context(self):
+        self._login_reporter()
+        resp = self.client.post(
+            reverse("report_user", args=[self.subject.id]), {"reason": ReportReason.SPAM}
+        )
+        self.assertEqual(resp.status_code, 200)  # confirmation page (offers a follow-up block)
+        r = Report.objects.get()
+        self.assertEqual(r.reporter_id, self.reporter.id)
+        self.assertEqual(r.reported_user_id, self.subject.id)
+        self.assertIsNone(r.solid_id)
+        self.assertIsNone(r.bid_id)
+        self.assertIsNone(r.message_id)
+
+    def test_report_solid_sets_asker_and_solid(self):
+        solid = _remote_solid(self.subject, "Sketchy ask")
+        self._login_reporter()
+        self.client.post(
+            reverse("report_solid", args=[solid.id]),
+            {"reason": ReportReason.PAYMENT_ASK, "details": "asked me to pay"},
+        )
+        r = Report.objects.get()
+        self.assertEqual(r.reported_user_id, self.subject.id)
+        self.assertEqual(r.solid_id, solid.id)
+        self.assertEqual(r.reason, ReportReason.PAYMENT_ASK)
+
+    def test_report_bid_asker_only(self):
+        solid = _remote_solid(self.reporter, "My ask")
+        bid = Bid.objects.create(solid=solid, bidder=self.subject, status=BidStatus.PENDING)
+        self._login_reporter()  # reporter is the asker → allowed
+        self.client.post(reverse("report_bid", args=[bid.id]), {"reason": ReportReason.HARASSMENT})
+        r = Report.objects.get()
+        self.assertEqual(r.reported_user_id, self.subject.id)
+        self.assertEqual(r.bid_id, bid.id)
+
+    def test_report_bid_non_asker_404(self):
+        # A third party (not the solid's asker) can't see or report the bid.
+        other = make_user("other@example.com", "Ozzy Other")
+        solid = _remote_solid(other, "Someone's ask")
+        bid = Bid.objects.create(solid=solid, bidder=self.subject, status=BidStatus.PENDING)
+        self._login_reporter()
+        resp = self.client.get(reverse("report_bid", args=[bid.id]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_report_message_participant_only(self):
+        solid, bid, convo = _choose(self.reporter, self.subject)
+        msg = Message.objects.create(conversation=convo, sender=self.subject, body="rude thing")
+        self._login_reporter()  # reporter is a participant (the asker)
+        self.client.post(reverse("report_message", args=[msg.id]), {"reason": ReportReason.SAFETY})
+        r = Report.objects.get()
+        self.assertEqual(r.reported_user_id, self.subject.id)
+        self.assertEqual(r.message_id, msg.id)
+
+    def test_report_message_non_participant_404(self):
+        solid, bid, convo = _choose(self.reporter, self.subject)
+        msg = Message.objects.create(conversation=convo, sender=self.subject, body="rude thing")
+        outsider = make_user("outsider@example.com", "Odie Outsider")
+        self.client.login(email="outsider@example.com", password="pw-outsider@example.com")
+        resp = self.client.get(reverse("report_message", args=[msg.id]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_cannot_report_self(self):
+        self._login_reporter()
+        resp = self.client.post(
+            reverse("report_user", args=[self.reporter.id]), {"reason": ReportReason.SPAM}
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertFalse(Report.objects.exists())
+
+    def test_duplicate_open_report_is_blocked(self):
+        solid = _remote_solid(self.subject, "Sketchy ask")
+        self._login_reporter()
+        url = reverse("report_solid", args=[solid.id])
+        self.client.post(url, {"reason": ReportReason.SPAM})
+        self.client.post(url, {"reason": ReportReason.HARASSMENT})  # second filing blocked
+        self.assertEqual(
+            Report.objects.filter(reporter=self.reporter, solid=solid).count(), 1
+        )
+
+    def test_reported_ask_shows_reported_state(self):
+        solid = _remote_solid(self.subject, "Sketchy ask")
+        self._login_reporter()
+        self.client.post(reverse("report_solid", args=[solid.id]), {"reason": ReportReason.SPAM})
+        resp = self.client.get(reverse("solid_detail", args=[solid.id]))
+        self.assertContains(resp, "Reported — under review")
+        self.assertNotContains(resp, reverse("report_solid", args=[solid.id]))
+
+    def test_confirmation_offers_block(self):
+        solid = _remote_solid(self.subject, "Sketchy ask")
+        self._login_reporter()
+        resp = self.client.post(reverse("report_solid", args=[solid.id]), {"reason": ReportReason.SPAM})
+        self.assertContains(resp, "Also block")
+        self.assertContains(resp, reverse("block_user", args=[self.subject.id]))
+
+    def test_confirmation_skips_block_when_already_blocked(self):
+        # Reporting from the blocked-state profile: no point offering a block again. (A
+        # blocked user's *solid* is walled/404, so report_user is the reachable path here.)
+        UserBlock.objects.create(blocker=self.reporter, blocked=self.subject)
+        self._login_reporter()
+        resp = self.client.post(reverse("report_user", args=[self.subject.id]), {"reason": ReportReason.SPAM})
+        self.assertNotContains(resp, "Also block")
+
+    def test_reported_state_is_private_to_the_reporter(self):
+        # A's report must not be visible to another viewer B — B sees the normal link,
+        # never "Reported". Whether an ask was reported is a moderation-only signal.
+        solid = _remote_solid(self.subject, "Sketchy ask")
+        self._login_reporter()
+        self.client.post(reverse("report_solid", args=[solid.id]), {"reason": ReportReason.SPAM})
+
+        other = make_user("bystander@example.com", "Bea Bystander")
+        self.client.login(email="bystander@example.com", password="pw-bystander@example.com")
+        resp = self.client.get(reverse("solid_detail", args=[solid.id]))
+        self.assertNotContains(resp, "Reported — under review")
+        self.assertContains(resp, reverse("report_solid", args=[solid.id]))  # link still offered
+
+    def test_handled_report_allows_re_report(self):
+        # A resolved/dismissed report doesn't block a fresh one if the issue recurs.
+        solid = _remote_solid(self.subject, "Sketchy ask")
+        Report.objects.create(
+            reporter=self.reporter, reported_user=self.subject, solid=solid,
+            reason=ReportReason.SPAM, handled_at=timezone.now(),
+        )
+        self._login_reporter()
+        self.client.post(reverse("report_solid", args=[solid.id]), {"reason": ReportReason.SPAM})
+        self.assertEqual(
+            Report.objects.filter(reporter=self.reporter, solid=solid).count(), 2
+        )

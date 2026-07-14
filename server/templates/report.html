@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Report · Solid{% endblock %}
+{% block content %}
+<p><a class="muted small" href="{{ back_url }}">← Back</a></p>
+<h1>Report {{ context_label }}</h1>
+<p class="sub">Reports are private and reviewed by our team. Reporting someone doesn't notify
+them. If you're in immediate danger, contact local emergency services.</p>
+<div class="card" style="max-width:520px;">
+  <form method="post">{% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn danger" type="submit">Submit report</button>
+    <a class="btn sm" href="{{ back_url }}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

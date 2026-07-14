@@ -273,31 +273,71 @@ CREATE INDEX messages_thread_idx      ON messages(conversation_id, created_at);
 
 ---
 
-## Safety scaffolding (sketch) — deferred, not in v1
+## Safety: blocks & reports
 
-Safety is a first-class concern (18+, real-world meetings), but reporting/blocking is **out of the v1 schema** by decision — the initial launch is **invite-only**, which shrinks the early abuse surface (every member was vouched for by an existing one) and buys time to design moderation properly. Kept here as a forward sketch so it slots in cleanly later.
+Safety is a first-class concern (18+, real-world meetings). The launch is **invite-only** — a vouched-for member base shrinks the early abuse surface — but blocking and reporting **ship with it**: an invite tree limits *who* gets in, not what they do once inside.
+
+### `user_blocks`
 
 ```sql
 CREATE TABLE user_blocks (
   blocker_id uuid NOT NULL REFERENCES users(id),
   blocked_id uuid NOT NULL REFERENCES users(id),
   created_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (blocker_id, blocked_id)
+  PRIMARY KEY (blocker_id, blocked_id),
+  CONSTRAINT no_self_block CHECK (blocker_id <> blocked_id)
+);
+
+CREATE INDEX user_blocks_blocked_idx ON user_blocks(blocked_id);  -- reverse "who blocked me" lookups
+```
+
+- **Silent:** the blocked user is never notified; blocked content and actions simply disappear or `404`.
+- **Symmetric enforcement:** a block is *stored* one-directionally (who initiated it) but *enforced* both ways. Two users a, b are **walled** when a row `(a,b)` **or** `(b,a)` exists. While walled: neither sees the other's open solids in feed/search, `GET /solids/{id}` between them `404`s (existence-hiding), and neither can bid on the other's solids.
+- **A block severs *every* live arrangement between the pair.** Because the point of a block is to *stop contact now*, the cascade ends **all** non-terminal bids between the two users, in **both** roles — a pair can hold several live threads at once (each user may be asker on one solid and helper on another, or cycle through helper stints), and the block terminates **all** of them, not just one. Each affected bid reuses an existing terminal state keyed to the **blocker's role** in *that* bid:
+  - blocker is the solid's **asker** → the other party's bid → `canceled_by_asker`;
+  - blocker is the **bidder** → their own bid → `withdrawn_by_bidder`.
+  Every **`chosen`** bid so terminated additionally drops its solid back to `open` and **archives its conversation** (read-only), exactly like a fall-through / bidder-bail; a **`pending`** bid just terminates. So all shared conversations end at once. Resolved solids and already-terminal bids are untouched, so each side's history and stats are preserved — same principle as the deactivation cascade.
+- **Unblock** (`DELETE` the row) restores *visibility going forward* but does **not** resurrect severed arrangements — those are terminal; the pair would bid fresh.
+
+### `reports`
+
+A report is always **against a person** (`reported_user_id`, non-null), optionally carrying the **artifact** that prompted it as nullable context FKs. No polymorphic target — every reference is a real, queryable foreign key.
+
+```sql
+CREATE TYPE report_reason AS ENUM (
+  'harassment', 'spam', 'inappropriate',
+  'payment_solicitation', 'payment_offer',   -- money in either direction violates the no-money rule
+  'safety', 'other'
 );
 
 CREATE TABLE reports (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   reporter_id      uuid NOT NULL REFERENCES users(id),
-  reported_user_id uuid REFERENCES users(id),
-  solid_id         uuid REFERENCES solids(id),
-  reason           text NOT NULL,
+  reported_user_id uuid NOT NULL REFERENCES users(id),   -- the subject; the artifact's owner
+  solid_id         uuid REFERENCES solids(id),           -- optional context
+  bid_id           uuid REFERENCES bids(id),             -- optional context
+  message_id       uuid REFERENCES messages(id),         -- optional context
+  reason           report_reason NOT NULL,
   details          text,
   created_at       timestamptz NOT NULL DEFAULT now(),
-  handled_at       timestamptz
+  handled_at       timestamptz,                          -- null = still open in the queue
+  handled_by       uuid REFERENCES users(id),            -- moderator who actioned it
+  CONSTRAINT no_self_report CHECK (reporter_id <> reported_user_id)
 );
+
+CREATE INDEX reports_open_idx    ON reports (created_at) WHERE handled_at IS NULL;   -- moderation queue
+CREATE INDEX reports_subject_idx ON reports (reported_user_id);                      -- prior reports on a user
+CREATE INDEX reports_solid_idx   ON reports (solid_id) WHERE solid_id IS NOT NULL;   -- reports touching a solid
 ```
 
-Blocks would filter feed/search and prevent bidding/messaging between the pair. Whether this is in the first cut is an open question.
+- **`reported_user_id` is authoritative but denormalized:** it equals the owner of whatever artifact is attached (`solid.asker` / `bid.bidder` / `message.sender`), stored explicitly so moderation is join-free and the report still names its subject even if the underlying solid/bid is later withdrawn or gone. With no artifact attached (a report straight from a profile), it's the only pointer.
+- **At most one context artifact** is set — the surface the report came from. Enforced by the API, not a DB CHECK, so a later refinement could also stamp a message report's `solid_id` for convenience without a migration.
+- **One open report per (reporter, target):** the API blocks a second filing while the reporter's earlier report on the same artifact (or same person, artifact-less) is still unhandled, so one user can't flood the queue; the report affordance shows a "Reported — under review" state instead. A *handled* report doesn't block a fresh one if the behavior recurs. (Application-enforced, not a DB constraint — an unhandled report has `handled_at IS NULL`.)
+- **Money is a first-class reason in both directions** (`payment_solicitation` = asking for money, `payment_offer` = offering it) because "no money changes hands" is a hard product constraint — either is a distinct violation, not generic "inappropriate."
+- **Triage is admin-side** this cut: reports land in the queue (`handled_at IS NULL`) and are worked through Django admin (`handled_at`/`handled_by` recorded on action). No public moderation API; moderator actions reuse existing mechanisms (`deactivated_at` to suspend a user, solid withdrawal to take down an ask).
+- Blocking and reporting are **independent** (either without the other), though the report flow offers a "block them too" convenience.
+
+> **Implemented** as `core.models.UserBlock` and `core.models.Report` (migration `0011`). Enforcement: `core.views._walled_user_ids` (symmetric) filters the feed, `solid_detail`, and `place_bid`; the block cascade lives in `_apply_block_cascade` / `_terminate_bid_on_block`. Reports post through per-artifact views (`report_user`/`report_solid`/`report_bid`/`report_message`) sharing `_handle_report`, and are triaged in Django admin (`ReportAdmin`, with a "mark handled" action). `report_reason` is the `ReportReason` text-choices enum.
 
 ---
 
@@ -363,8 +403,8 @@ Scaling notes:
 Resolved during design:
 - **Scheduling** → `expires_at` on a solid **defaults** to `const_solid_default_expiry()` from creation, overridable; the ask drops from the feed afterward. UI is date-granularity (no time-of-day). *[applied]*
 - **Age gating** → signup validates a self-reported **DOB** for 18+, then **minimizes**: persists only `birth_year` + `adult_verified_at`, discarding the exact date (age only increases; nothing displays a DOB; a full birthdate is low-entropy PII, and hashing it is pointless). Optional ID verification is a possible later trust feature. *[applied]*
-- **Safety scaffolding (`reports`/`user_blocks`)** → deferred; not in v1. *[applied]*
-- **Launch gating** → the initial release is **invite-only**, which justifies deferring `reports`/`user_blocks` (a vouched-for member base is a soft safety layer). This adds a future signup requirement — an `invites` table and an `invite_code` on `POST /auth/signup` — to be designed when auth is built (not in this cut). *[noted]*
+- **Safety (`reports`/`user_blocks`)** → **specced to ship with launch** (see *Safety: blocks & reports*). A **block** is a silent, symmetrically-enforced wall that severs *every* live arrangement between the pair (reusing `canceled_by_asker` / `withdrawn_by_bidder` by the blocker's role, archiving all shared conversations). A **report** always names a `reported_user_id` (non-null) plus **nullable context FKs** (`solid_id` / `bid_id` / `message_id`) — no polymorphic target — with `payment_solicitation` a first-class reason (hard no-money constraint). Triage is admin-side (Django admin) for this cut. *[implemented]*
+- **Launch gating** → the initial release is **invite-only** (a vouched-for member base is a soft safety layer, *complementing* blocks/reports rather than replacing them). This adds a future signup requirement — an `invites` table and an `invite_code` on `POST /auth/signup` — to be designed when auth is built (not in this cut). *[noted]*
 - **Geocoding provider** → **LocationIQ** (OSM-based, free tier) at launch, isolated behind the `/places/search` adapter; migrate to self-hosted **Photon** later for privacy/volume without touching the rest of the API. OSM data requires ODbL attribution. Dev/tests run against a stub of recorded LocationIQ responses (same parser) so the suite never hits the network. *[applied]*
 - **Selectable area granularity** → a picked place must be **finer than a US state**: the geocoder excludes region-level results (`state`/`country`/`county`). *[applied]*
 - **Precise start address, coarse public label** → a **solid's** start location may be a **street address** (`/places/search?addresses=1`): the precise point is stored in `location_point` and the full address in `location_precise_note`, revealed **only to the asker and the chosen helper**; everyone else (feed + detail) sees just the coarse `location_label` + distance. The bid-choosing view warns the asker that choosing reveals the exact spot. **Home** location may likewise be an exact address **or** just a neighborhood (`/places/search?addresses=1`): the precise `home_point` is stored but **never shown to anyone** (used only to measure distance to solids); the full pick is kept privately in `home_place_name` and pulled back into the editor, while only the neighborhood-level `home_label` is public. *[applied]*

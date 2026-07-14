@@ -12,6 +12,8 @@ from .models import (
     Bid,
     LocationMode,
     PlaceGranularity,
+    Report,
+    ReportReason,
     Solid,
     User,
 )
@@ -198,6 +200,28 @@ class DeactivateAccountForm(forms.Form):
         if not self.user.check_password(password):
             raise forms.ValidationError("That password is incorrect.")
         return password
+
+
+class ReportForm(forms.ModelForm):
+    """Reason + optional details for a safety report. The subject (`reported_user`) and
+    any context artifact are set by the view from the reported object, never the client."""
+
+    class Meta:
+        model = Report
+        fields = ["reason", "details"]
+        widgets = {
+            "reason": forms.RadioSelect,
+            "details": forms.Textarea(
+                attrs={"rows": 3, "placeholder": "Add any context that helps us review this (optional)."}
+            ),
+        }
+        labels = {"reason": "Why are you reporting this?", "details": "Details (optional)"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Drop Django's auto "---------" blank option from the radio — a report always
+        # has a concrete reason and there's no meaningful empty state to pre-select.
+        self.fields["reason"].choices = ReportReason.choices
 
 
 class SolidForm(forms.ModelForm):

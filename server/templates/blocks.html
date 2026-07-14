@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Blocked people · Solid{% endblock %}
+{% block content %}
+<p><a class="muted small" href="{% url 'account' %}">← Account &amp; security</a></p>
+<h1>Blocked people</h1>
+<p class="sub">People you've blocked can't see your asks, bid on them, or message you — and you
+won't see theirs. Unblocking restores visibility going forward; it doesn't revive any past ask
+or bid.</p>
+
+{% for b in blocks %}
+<div class="card">
+  <div class="row spread">
+    <div class="row" style="gap:10px;">
+      {% include "_avatar.html" with user=b.blocked %}
+      <div>
+        <b>{{ b.blocked.name }}</b>
+        {% if b.blocked.home_label %}<div class="muted small">{{ b.blocked.home_label }}</div>{% endif %}
+      </div>
+    </div>
+    <form method="post" action="{% url 'unblock_user' b.blocked.id %}">{% csrf_token %}
+      <button class="btn sm ghost" type="submit">Unblock</button>
+    </form>
+  </div>
+</div>
+{% empty %}
+<p class="muted">You haven't blocked anyone.</p>
+{% endfor %}
+{% endblock %}

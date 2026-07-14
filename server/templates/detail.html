@@ -17,6 +17,12 @@
   {% if can_see_precise and solid.location_precise_note %}
   <p class="banner" style="margin-top:12px;">📍 Exact start location (private — visible to you): <strong>{{ solid.location_precise_note }}</strong></p>
   {% endif %}
+  {% if not is_asker and solid.asker.is_active %}
+  <p style="margin-top:12px;">
+    {% if reported_ask %}<span class="muted small">✓ Reported — under review</span>
+    {% else %}<a class="muted small" href="{% url 'report_solid' solid.id %}">🚩 Report this ask</a>{% endif %}
+  </p>
+  {% endif %}
 </div>
 
 {% if conversation %}
@@ -84,6 +90,12 @@
       <form method="post" action="{% url 'choose_bid' bid.id %}">{% csrf_token %}
         <button class="btn" type="submit">Choose {{ bid.bidder.name }}</button>
       </form>
+      {% endif %}
+      {% if bid.bidder.is_active %}
+      <p style="margin-top:8px;">
+        {% if bid.reported %}<span class="muted small">✓ Reported — under review</span>
+        {% else %}<a class="muted small" href="{% url 'report_bid' bid.id %}">🚩 Report this bid</a>{% endif %}
+      </p>
       {% endif %}
     </div>
   {% empty %}

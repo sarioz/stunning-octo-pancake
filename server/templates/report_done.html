@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Report submitted · Solid{% endblock %}
+{% block content %}
+<h1>Report submitted</h1>
+<p class="sub">Thanks — our team will review it. Reporting doesn't notify {{ reported_user.name }}.</p>
+
+<div class="card" style="max-width:520px;">
+  {% if offer_block %}
+  <p><b>Also block {{ reported_user.name }}?</b></p>
+  <p class="muted small">Blocking hides the two of you from each other and ends any active ask
+  or bid between you. You can undo it later from Account &amp; security.</p>
+  <div class="row" style="gap:10px; margin-top:12px;">
+    <form method="post" action="{% url 'block_user' reported_user.id %}"
+          onsubmit="return confirm('Block {{ reported_user.name|escapejs }}? This ends any active ask or bid between you.');">{% csrf_token %}
+      <button class="btn danger" type="submit">Block {{ reported_user.name }}</button>
+    </form>
+    <a class="btn sm ghost" href="{{ back_url }}">No thanks</a>
+  </div>
+  {% else %}
+  <p class="muted">No further action needed.</p>
+  <a class="btn sm" href="{{ back_url }}">Back</a>
+  {% endif %}
+</div>
+{% endblock %}

@@ -110,7 +110,7 @@ Soft-delete: set `deactivated_at` + `is_active=false`, revoke all sessions. Term
 
 ### `GET /solids` → `200` — feed / search
 Query: `radius_m`, `max_hours`, `include_remote` (default true), `cursor`, `limit`.
-Runs the data-model proximity+size query against `open`, non-expired solids (`expires_at IS NULL OR expires_at > now()`); distance measured from the caller's private `home_point`. Each item: `id`, `description`, `size_hours`, `location_label`, `location_mode`, `distance_m?`, `expires_at`, asker's public identity. If the caller has no `home_point`, in-person distance filtering is disabled and the response flags a nudge to set a home location. (Later: excludes blocked users.)
+Runs the data-model proximity+size query against `open`, non-expired solids (`expires_at IS NULL OR expires_at > now()`); distance measured from the caller's private `home_point`. Each item: `id`, `description`, `size_hours`, `location_label`, `location_mode`, `distance_m?`, `expires_at`, asker's public identity. If the caller has no `home_point`, in-person distance filtering is disabled and the response flags a nudge to set a home location. *(Planned with Safety:* excludes solids from users walled by a block in either direction.*)*
 *Implemented (web feed):* `cursor` is an **opaque keyset token** over the sort key `(distance NULLS LAST, created_at DESC, id DESC)`; the page size is **server-fixed** (no client-tunable `limit` yet). The template surfaces it as a "Show more →" next-page link that preserves the active filters.
 
 ### `POST /solids` → `201`
@@ -176,6 +176,37 @@ Advances the caller's `asker_last_read_at`/`helper_last_read_at` to now (clears 
 
 ---
 
+## Safety — blocks & reports
+
+Backs the `user_blocks` / `reports` tables. A **block** is a silent, symmetrically-enforced wall across feed, detail, bidding, and messaging; a **report** always names a user, optionally with an artifact as context. Reports are write-only for users — triage is admin-side (no public moderation API this cut).
+
+### `POST /users/{id}/block` → `204`
+Wall the target user. **Idempotent** — re-blocking is a no-op `204`. Runs the sever cascade: **every** non-terminal bid between the pair terminates (blocker-as-asker → `canceled_by_asker`; blocker-as-bidder → `withdrawn_by_bidder`), each `chosen` bid drops its solid back to `open` and archives its conversation — so **all** shared threads end at once. Cannot block yourself (`400`); `404` if the target doesn't exist or is deactivated.
+
+### `DELETE /users/{id}/block` → `204`
+Remove the wall — restores visibility going forward; does **not** resurrect severed arrangements. Idempotent (`204` even if no block existed).
+
+### `GET /me/blocks` → `200`
+Users the caller has blocked — the "manage blocked people" screen; each with public identity + an unblock affordance. Keyset-paged.
+
+### `POST /users/{id}/report` → `201`
+Report a user with no artifact context (e.g. from their profile). Body: `reason` (enum), optional `details`. Server sets `reported_user_id = {id}`. Cannot report yourself (`400`).
+
+### `POST /solids/{id}/report` → `201`
+Report a solid. Any signed-in member who can see the solid may report it. Server sets `reported_user_id = solid.asker`, `solid_id = {id}`. Body: `reason`, optional `details`.
+
+### `POST /bids/{id}/report` → `201`
+Report a bid. Asker-only (bids are visible only to their solid's asker — see `GET /solids/{id}/bids`); `403`/`404` otherwise. Server sets `reported_user_id = bid.bidder`, `bid_id = {id}`.
+
+### `POST /messages/{id}/report` → `201`
+Report a message. Participant-only (`404` otherwise, existence-hiding). Server sets `reported_user_id = message.sender`, `message_id = {id}`.
+
+> Blocking someone doesn't hide the report path — you can report a user you've walled. Reports have no read/list endpoint; they surface only in admin triage (`handled_at`/`handled_by`).
+
+> **Implemented (web):** blocks/unblocks are POST forms (`block_user`/`unblock_user`) with a `/me/blocks/` management page; the four report routes render a shared `report.html` form (`ReportForm`: reason radio + optional details). A submitted report lands on a confirmation page (`report_done.html`) that **offers a follow-up block** of the reported user (skipped if already blocked) — report and block stay distinct actions but can be done in one flow. A second open report on the same target is blocked (the affordance shows "Reported — under review"). Existence-hiding is real — a walled solid/profile/bid/message `404`s. Since the app is server-rendered (no separate JSON API yet), these are HTML routes rather than the JSON verbs sketched above, but the rules and side effects match.
+
+---
+
 ## Places (geocoding support)
 
 ### `GET /places/search?q=` → `200`
@@ -208,7 +239,9 @@ Every state-machine transition, its route, and its side effects — including cr
 | bid | `pending → ask_resolved_by_another` | `POST /solids/{id}/resolve` | cascade to the non-chosen pending bids |
 | conversation | `∅ → active` (created) | `POST /bids/{id}/choose` | born active; anchored to `bid_id` |
 | conversation | `active → active` (message posted) | `POST /conversations/{id}/messages` | append `messages` row; bump `last_message_at` |
-| conversation | `active → archived` | reopen / withdraw / resolve-grace sweep | `archived_at` set → read-only |
+| conversation | `active → archived` | reopen / withdraw / resolve-grace sweep / **block** | `archived_at` set → read-only |
+
+> **Block cascade.** `POST /users/{id}/block` doesn't introduce new transitions — it *re-triggers* the fall-through / bidder-bail transitions above (`chosen → canceled_by_asker` or `withdrawn_by_bidder`, each dropping its solid to `open` and archiving its conversation) as a cascade over **every** live arrangement between the pair, plus terminating any `pending` bids between them. See *Safety — blocks & reports*.
 
 ---
 
@@ -216,7 +249,7 @@ Every state-machine transition, its route, and its side effects — including cr
 
 Consistent with the data-model deferrals:
 - **Notifications** ("you'll be notified when chosen") — no endpoint yet; needs a delivery channel decision.
-- **Safety** — `reports` / `user_blocks` endpoints and block-aware filtering; deferred because the launch is **invite-only** (a vouched-for member base). To be designed with the moderation system.
 - **Invites** — the invite-only launch needs an `invites` table and an `invite_code` on `POST /auth/signup`, plus invite issuance/redemption endpoints; to be specced with the auth build.
-- **Realtime** — messaging is REST-poll now; WebSocket/SSE push is a later transport that doesn't change these routes.
+- **Realtime** — messaging is REST-poll now; WebSocket/SSE push is a later transport that doesn't change these routes. Revisit only after Notifications, and only if usage shows genuinely live in-thread conversations (see below).
+- **Moderation API** — user-facing blocks/reports are **specced** (see *Safety — blocks & reports*), but the moderator side (queue triage, take-down actions) runs through Django admin this cut; a dedicated moderation API/console is later work.
 - **Email verification flow** endpoints (verify link/token) — assumed, not detailed here.

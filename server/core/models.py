@@ -310,6 +310,94 @@ class Message(models.Model):
         return f"{self.sender.name}: {self.body[:40]}"
 
 
+class UserBlock(models.Model):
+    """One user walling off another. Stored one-directionally (who initiated it) but
+    enforced symmetrically (see core.views._walled_user_ids): a single row (a→b) hides
+    each from the other. The *severing* of any live arrangement between the pair happens
+    in the block view's cascade, not here. Silent — the blocked user is never notified."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    blocker = models.ForeignKey(User, on_delete=models.CASCADE, related_name="blocks_made")
+    blocked = models.ForeignKey(User, on_delete=models.CASCADE, related_name="blocks_received")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["blocker", "blocked"], name="one_block_per_pair"),
+            models.CheckConstraint(
+                condition=~models.Q(blocker=models.F("blocked")), name="no_self_block"
+            ),
+        ]
+        indexes = [models.Index(fields=["blocked"])]  # reverse "who blocked me" lookups
+
+    def __str__(self):
+        return f"{self.blocker.name} ⊘ {self.blocked.name}"
+
+
+class ReportReason(models.TextChoices):
+    HARASSMENT = "harassment", "Harassment or abuse"
+    SPAM = "spam", "Spam"
+    INAPPROPRIATE = "inappropriate", "Inappropriate content"
+    # "No money changes hands" is a hard product constraint, so money in either direction
+    # is a first-class violation, not generic "inappropriate."
+    PAYMENT_ASK = "payment_solicitation", "Asking for money"
+    PAYMENT_OFFER = "payment_offer", "Offering money"
+    SAFETY = "safety", "Safety concern"
+    OTHER = "other", "Something else"
+
+
+class Report(models.Model):
+    """A safety report. Always names a person (`reported_user`), optionally carrying the
+    artifact that prompted it as one nullable context FK (`solid`/`bid`/`message`). No
+    polymorphic target — every reference is a real FK. `reported_user` is denormalized
+    (it equals the artifact's owner) so triage is join-free and the report still names its
+    subject even if the artifact is later removed. Triaged via Django admin this cut."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reporter = models.ForeignKey(User, on_delete=models.PROTECT, related_name="reports_made")
+    reported_user = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="reports_received"
+    )
+    # At most one context artifact set — the surface the report came from. SET_NULL so a
+    # withdrawn solid / removed message doesn't take the report with it.
+    solid = models.ForeignKey(
+        Solid, on_delete=models.SET_NULL, null=True, blank=True, related_name="reports"
+    )
+    bid = models.ForeignKey(
+        Bid, on_delete=models.SET_NULL, null=True, blank=True, related_name="reports"
+    )
+    message = models.ForeignKey(
+        Message, on_delete=models.SET_NULL, null=True, blank=True, related_name="reports"
+    )
+    reason = models.CharField(max_length=24, choices=ReportReason)
+    details = models.TextField(null=True, blank=True)
+
+    handled_at = models.DateTimeField(null=True, blank=True)  # null = still open in the queue
+    handled_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="reports_handled"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(reporter=models.F("reported_user")), name="no_self_report"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["reported_user"]),  # prior reports on a user
+            models.Index(
+                fields=["created_at"],
+                condition=models.Q(handled_at__isnull=True),
+                name="reports_open_idx",  # the moderation queue
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.reporter.name} → {self.reported_user.name} ({self.reason})"
+
+
 class GeocoderUsage(models.Model):
     """One row per UTC hour tallying live geocoder calls. Backs the rolling-window
     daily-quota guard (sum over the trailing window) and doubles as a usage log for

@@ -9,6 +9,7 @@
     <span class="pill {{ convo.solid.status_pill }}">{{ convo.solid.get_status_display }}</span>
   </div>
   <p class="muted">Re: <a href="{% url 'solid_detail' convo.solid.id %}">{{ convo.solid.description|truncatechars:80 }}</a></p>
+  {% if other.is_active %}<p class="small" style="margin:0;"><a class="muted" href="{% url 'report_user' other.id %}">🚩 Report {{ other.name }}</a></p>{% endif %}
 </div>
 
 <div class="thread" id="thread"
@@ -18,6 +19,7 @@
 <div class="msg {% if m.sender_id == request.user.id %}me{% else %}them{% endif %}" data-id="{{ m.id }}">
   <div class="who">{{ m.sender.name }} · {{ m.created_at|date:"M j, H:i" }}</div>
   <div>{{ m.body }}</div>
+  {% if m.sender_id != request.user.id %}<a class="report-msg muted small" href="{% url 'report_message' m.id %}">🚩 Report</a>{% endif %}
 </div>
 {% endfor %}
 </div>

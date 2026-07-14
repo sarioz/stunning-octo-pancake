@@ -12,7 +12,25 @@
       {% if person.linkedin_url %}<a class="small" href="{{ person.linkedin_url }}" target="_blank" rel="noopener noreferrer">🔗 {{ person.linkedin_url }}</a>{% endif %}
     </div>
   </div>
-  {% if is_self %}<p style="margin:14px 0 0;"><a class="btn sm ghost" href="{% url 'edit_profile' %}">Edit profile</a></p>{% endif %}
+  {% if is_self %}
+    <p style="margin:14px 0 0;"><a class="btn sm ghost" href="{% url 'edit_profile' %}">Edit profile</a></p>
+  {% elif i_blocked %}
+    <p class="banner" style="margin:14px 0 0;">🚫 You've blocked {{ person.name }}. They can't see or contact you.</p>
+    <div class="row" style="gap:10px; margin-top:12px;">
+      <form method="post" action="{% url 'unblock_user' person.id %}">{% csrf_token %}
+        <button class="btn sm ghost" type="submit">Unblock</button>
+      </form>
+      <a class="btn sm danger ghost" href="{% url 'report_user' person.id %}">Report</a>
+    </div>
+  {% else %}
+    <div class="row" style="gap:10px; margin-top:14px;">
+      <form method="post" action="{% url 'block_user' person.id %}"
+            onsubmit="return confirm('Block {{ person.name|escapejs }}? This ends any active ask or bid between you and hides you from each other.');">{% csrf_token %}
+        <button class="btn sm ghost" type="submit">Block</button>
+      </form>
+      <a class="btn sm danger ghost" href="{% url 'report_user' person.id %}">Report</a>
+    </div>
+  {% endif %}
 </div>
 
 <h2>{% if is_self %}Your Collection{% else %}{{ person.name }}'s Collection{% endif %}</h2>
