@@ -195,6 +195,17 @@ textarea { min-height: 90px; resize: vertical; }
 .report-msg { display: inline-block; margin-top: 4px; font-size: 11px; opacity: .55; text-decoration: none; }
 .report-msg:hover { opacity: 1; }
 
+/* Notifications: nav bell + badge, and the list page */
+.notif-link { position: relative; text-decoration: none; font-size: 17px; }
+.notif-badge {
+  position: absolute; top: -7px; left: 11px; min-width: 16px; height: 16px;
+  padding: 0 4px; border-radius: 9px; background: var(--accent); color: #fff;
+  font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
+}
+.notif-icon { font-size: 19px; line-height: 1.2; }
+.notif-row.unread { border-left: 3px solid var(--blue); background: var(--blue-soft); }
+.notif-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--blue); margin-top: 5px; flex: none; }
+
 /* Site map page */
 .flowgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px,1fr)); gap: 14px; }
 .node { background: var(--card); border:1px solid var(--line); border-radius: 12px; padding:14px 16px; box-shadow: var(--shadow); }

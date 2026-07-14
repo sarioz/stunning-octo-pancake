@@ -342,6 +342,40 @@ CREATE INDEX reports_solid_idx   ON reports (solid_id) WHERE solid_id IS NOT NUL
 
 ---
 
+## Notifications
+
+In-app only (no email/push this cut). One row per recipient per event; like `reports`, a typed row with **nullable context FKs** (no polymorphism). Copy, icon, and deep-link are **derived from `type` at render time** — nothing denormalized — so wording edits and admin content-suppression apply retroactively.
+
+```sql
+CREATE TYPE notification_type AS ENUM (
+  'bid_placed', 'bid_chosen', 'solid_fulfilled',
+  'ask_withdrawn', 'ask_reopened', 'bid_withdrawn');
+
+CREATE TABLE notifications (
+  id            uuid PRIMARY KEY,
+  recipient_id  uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,  -- derived state, like sessions
+  actor_id      uuid REFERENCES users(id) ON DELETE SET NULL,          -- the other party (for the "{name}" in copy)
+  type          notification_type NOT NULL,
+  solid_id      uuid REFERENCES solids(id)        ON DELETE SET NULL,   -- context: a withdrawn solid
+  bid_id        uuid REFERENCES bids(id)          ON DELETE SET NULL,   -- doesn't take the notice with it;
+  conversation_id uuid REFERENCES conversations(id) ON DELETE SET NULL,-- the copy stands, the link degrades
+  read_at       timestamptz,                                           -- null = unread (drives the badge)
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON notifications (recipient_id, created_at DESC);          -- the list page
+CREATE INDEX notifications_unread_idx ON notifications (recipient_id)   -- the badge count
+  WHERE read_at IS NULL;                                                -- partial: only unread
+```
+
+- **Emitted from user-action views only** (`place_bid`/`choose_bid`/`resolve_solid`/`withdraw_solid`/`reopen_solid`/`withdraw_bid`), never the shared `_apply_*` helpers — so the block cascade and moderator/deactivation takedowns, which reuse those transitions, stay **silent** by construction. A user never notifies themselves (guarded in `notify()`).
+- **We notify on positive/actionable events, never on non-selection:** not-chosen bidders, `resolved-by-another`, and a *pending*-bidder's ask being withdrawn are all silent. Only the **chosen** bidder hears about a withdrawal/reopen.
+- **`recipient` CASCADEs** (rows are derived state, like `sessions` — the sole other CASCADE into `users`); context FKs `SET_NULL` so a later removal keeps the notice but drops the dead link.
+- **Read = viewed:** loading `GET /me/notifications` marks all unread read (visiting is the ack); no per-row read endpoint this cut.
+
+> **Implemented** as `core.models.Notification` + `NotificationType` (migration `0014`). Per-type copy lives in `_NOTIFICATION_TEMPLATES`, keyed by the enum so it can't drift (a totality test asserts full coverage; there is deliberately no fallback string). The unread badge is a context processor (`core.context_processors.notifications`) rendered in `base.html`.
+
+---
+
 ## Derived: solid history & stats
 
 The per-user history (spec's "solid history") is **computed**, not stored — no counters to drift. Examples:

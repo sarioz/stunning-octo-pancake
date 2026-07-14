@@ -176,6 +176,18 @@ Advances the caller's `asker_last_read_at`/`helper_last_read_at` to now (clears 
 
 ---
 
+## Notifications
+
+In-app only this cut (no email/push) — persisted rows surfaced via a nav-bell badge and a list page. Emitted **only from user-action views**, so block-cascade and moderator/deactivation takedowns (which reuse the same transitions through the shared helpers) stay silent. Copy/icon/deep-link are derived from the row's `type` at render time (nothing denormalized). Events (recipient): **bid placed** (asker), **bid chosen** (bidder), **solid fulfilled** (chosen bidder), **ask withdrawn** (chosen bidder only — pending bidders silent), **ask reopened** (released bidder), **chosen bid withdrawn** (asker). By design we never notify on non-selection (not-chosen bidders, resolved-by-another).
+
+### `GET /me/notifications` → `200`
+The caller's notifications, newest first (recent slice). **Viewing marks all unread read** (visiting *is* the acknowledgement) so the badge clears next load; the response still marks which rows were new. Each row: derived one-line message, icon, relative time, and a deep link (chosen-bid → the thread; otherwise the ask).
+
+### unread badge + `GET /me/notifications/unread.json` → `200`
+The unread count (`recipient = me AND read_at IS NULL`, backed by a partial index) is injected into every page via a context processor for the initial nav 🔔 badge. A tiny JSON endpoint (`{ "count": N }`) lets a lightweight nav poll keep the badge live between page loads — no dropdown, in keeping with the server-rendered, no-JS-required page.
+
+---
+
 ## Safety — blocks & reports
 
 Backs the `user_blocks` / `reports` tables. A **block** is a silent, symmetrically-enforced wall across feed, detail, bidding, and messaging; a **report** always names a user, optionally with an artifact as context. Reports are write-only for users — triage is admin-side (no public moderation API this cut).
@@ -248,7 +260,7 @@ Every state-machine transition, its route, and its side effects — including cr
 ## Deferred / out of scope (this cut)
 
 Consistent with the data-model deferrals:
-- **Notifications** ("you'll be notified when chosen") — no endpoint yet; needs a delivery channel decision.
+- **Notifications** — **built (in-app only)**; see *Notifications* above. Email/push delivery is deferred; the persisted-row model is the seam a later email target would read from.
 - **Invites** — the invite-only launch needs an `invites` table and an `invite_code` on `POST /auth/signup`, plus invite issuance/redemption endpoints; to be specced with the auth build.
 - **Realtime** — messaging is REST-poll now; WebSocket/SSE push is a later transport that doesn't change these routes. Revisit only after Notifications, and only if usage shows genuinely live in-thread conversations (see below).
 - **Moderation API** — user-facing blocks/reports are **built** (see *Safety — blocks & reports*); the moderator side runs through **Django admin** this cut. Triage is the "Unhandled" report queue + a mark-handled action; enforcement uses admin actions that reuse the app's cascades — **suspend user** (withdraw their asks, retract their bids, revoke sessions), **withdraw solid** (close bids + archive thread), **retract bid** (release the solid to open if chosen) — so raw column edits aren't needed. A dedicated moderation API/console is later work.

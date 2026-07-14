@@ -33,6 +33,12 @@ urlpatterns = [
     path("bids/<uuid:bid_id>/withdraw/", views.withdraw_bid, name="withdraw_bid"),
     path("bids/<uuid:bid_id>/report/", views.report_bid, name="report_bid"),
     path("messages/<uuid:message_id>/report/", views.report_message, name="report_message"),
+    path("me/notifications/", views.notifications, name="notifications"),
+    path(
+        "me/notifications/unread.json",
+        views.notifications_unread_count,
+        name="notifications_unread_count",
+    ),
     path("conversations/", views.inbox, name="inbox"),
     path("conversations/<uuid:conversation_id>/", views.conversation_detail, name="conversation"),
     path(

@@ -49,6 +49,8 @@ from .models import (
     Conversation,
     LocationMode,
     Message,
+    Notification,
+    NotificationType,
     Report,
     Session,
     Solid,
@@ -65,6 +67,7 @@ FEED_RADIUS_PRESETS_MI = (5, 10, 25, 50)
 FEED_DEFAULT_RADIUS_MI = 50
 FEED_HOURS_PRESETS = (1, 3, 6, 12)
 FEED_PAGE_SIZE = 20  # keyset page size (server-fixed; no client-tunable limit)
+NOTIFICATIONS_PAGE_SIZE = 50  # most-recent slice shown on the notifications page
 
 
 def landing(request):
@@ -198,6 +201,19 @@ def _walled_user_ids(user):
     made = UserBlock.objects.filter(blocker=user).values_list("blocked_id", flat=True)
     received = UserBlock.objects.filter(blocked=user).values_list("blocker_id", flat=True)
     return set(made) | set(received)
+
+
+def notify(recipient, notif_type, actor, solid=None, bid=None, conversation=None):
+    """Create one in-app notification. Called only from user-action views (never the shared
+    `_apply_*` cascade helpers), so block-driven and moderator/deactivation-driven transitions
+    stay silent by construction. A user never notifies themselves (e.g. resolving your own
+    solid) — that's guarded here so callers don't each repeat the check."""
+    if recipient is None or recipient.id == actor.id:
+        return None
+    return Notification.objects.create(
+        recipient=recipient, actor=actor, type=notif_type,
+        solid=solid, bid=bid, conversation=conversation,
+    )
 
 
 @login_required
@@ -613,6 +629,10 @@ def place_bid(request, solid_id):
             # concurrent double-submit, rolls back only this insert — not the request.
             with transaction.atomic():
                 bid.save()
+                notify(
+                    solid.asker, NotificationType.BID_PLACED,
+                    actor=request.user, solid=solid, bid=bid,
+                )
             messages.success(request, "Your bid is in. You'll hear back if it's chosen.")
         except IntegrityError:
             messages.error(request, "You've already bid on this solid.")
@@ -637,8 +657,12 @@ def choose_bid(request, bid_id):
         solid.chosen_bid = bid
         solid.save(update_fields=["status", "chosen_bid", "updated_at"])
         # Messaging unlocks here: one thread per chosen bid (participants denormalized).
-        Conversation.objects.create(
+        convo = Conversation.objects.create(
             bid=bid, solid=solid, asker=solid.asker, helper=bid.bidder
+        )
+        notify(
+            bid.bidder, NotificationType.BID_CHOSEN,
+            actor=request.user, solid=solid, bid=bid, conversation=convo,
         )
     messages.success(request, f"You chose {bid.bidder.name}. Time to arrange the details.")
     return redirect("solid_detail", solid_id=solid.id)
@@ -675,6 +699,10 @@ def resolve_solid(request, solid_id):
         # Winning thread stays readable through the grace window; the sweep archives it later.
         Conversation.objects.filter(bid_id=solid.chosen_bid_id).update(
             grace_until=now + timedelta(days=CONVERSATION_GRACE_DAYS)
+        )
+        notify(
+            solid.chosen_bid.bidder, NotificationType.SOLID_FULFILLED,
+            actor=request.user, solid=solid, bid=solid.chosen_bid,
         )
     messages.success(
         request, f"Marked resolved — {solid.actual_hours}h. Thanks for closing the loop."
@@ -796,6 +824,12 @@ def withdraw_solid(request, solid_id):
 
     with transaction.atomic():
         _apply_withdraw_solid(solid, timezone.now())
+        # Only the chosen bidder (mid-arrangement) is notified; pending bidders stay silent.
+        if solid.chosen_bid_id:
+            notify(
+                solid.chosen_bid.bidder, NotificationType.ASK_WITHDRAWN,
+                actor=request.user, solid=solid, bid=solid.chosen_bid,
+            )
     messages.success(request, "Solid withdrawn.")
     return redirect("solid_detail", solid_id=solid.id)
 
@@ -812,6 +846,7 @@ def reopen_solid(request, solid_id):
 
     now = timezone.now()
     chosen_bid_id = solid.chosen_bid_id
+    released_bid = solid.chosen_bid  # capture before we null it, for the notification
     with transaction.atomic():
         # The released bidder is done (terminal); other pending bids stay in play.
         Bid.objects.filter(pk=chosen_bid_id).update(
@@ -821,6 +856,10 @@ def reopen_solid(request, solid_id):
         solid.status = SolidStatus.OPEN
         solid.chosen_bid = None
         solid.save(update_fields=["status", "chosen_bid", "updated_at"])
+        notify(
+            released_bid.bidder, NotificationType.ASK_REOPENED,
+            actor=request.user, solid=solid, bid=released_bid,
+        )
     messages.success(request, "Sent back to open — your other bids are still in play.")
     return redirect("solid_detail", solid_id=solid.id)
 
@@ -852,10 +891,49 @@ def withdraw_bid(request, bid_id):
         messages.error(request, "This bid can no longer be withdrawn.")
         return redirect("solid_detail", solid_id=bid.solid_id)
 
+    # Only a *chosen* bid backing out affects the asker (their in-progress solid reopens);
+    # a pending bid quietly withdrawing doesn't notify anyone.
+    was_chosen = bid.solid.chosen_bid_id == bid.id
     with transaction.atomic():
         _apply_withdraw_bid(bid, timezone.now())
+        if was_chosen:
+            notify(
+                bid.solid.asker, NotificationType.BID_WITHDRAWN,
+                actor=request.user, solid=bid.solid, bid=bid,
+            )
     messages.success(request, "Bid withdrawn.")
     return redirect("solid_detail", solid_id=bid.solid_id)
+
+
+@login_required
+def notifications_unread_count(request):
+    """Lightweight JSON for the nav-bell poll — a single partial-indexed COUNT so the badge
+    goes live without a full page load. Mirrors the context processor's count."""
+    count = Notification.objects.filter(
+        recipient=request.user, read_at__isnull=True
+    ).count()
+    return JsonResponse({"count": count})
+
+
+@login_required
+def notifications(request):
+    """The full notifications list (nav-badge target). Rendering it marks everything read
+    — visiting the page is the acknowledgement — so the badge clears on the next load. The
+    rows shown reflect the just-cleared state (we snapshot unread ids before the update so
+    the page can still dot the ones that were new)."""
+    qs = (
+        Notification.objects.filter(recipient=request.user)
+        .select_related("actor", "solid", "conversation")
+    )
+    rows = list(qs[:NOTIFICATIONS_PAGE_SIZE])
+    unread_ids = {n.id for n in rows if n.read_at is None}
+    if unread_ids:
+        Notification.objects.filter(
+            recipient=request.user, read_at__isnull=True
+        ).update(read_at=timezone.now())
+    return render(
+        request, "notifications.html", {"notifications": rows, "unread_ids": unread_ids}
+    )
 
 
 @login_required

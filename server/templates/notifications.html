@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Notifications · Solid{% endblock %}
+{% block content %}
+<h1>Notifications</h1>
+{% for n in notifications %}
+<a class="card notif-row{% if n.id in unread_ids %} unread{% endif %}" href="{{ n.target_url }}">
+  <div class="row" style="gap:11px; align-items:flex-start;">
+    <span class="notif-icon" aria-hidden="true">{{ n.icon }}</span>
+    <div style="flex:1;">
+      <p style="margin:0;">{{ n.message }}</p>
+      <span class="muted small">{{ n.created_at|date:"M j, H:i" }}</span>
+    </div>
+    {% if n.id in unread_ids %}<span class="notif-dot" aria-label="new"></span>{% endif %}
+  </div>
+</a>
+{% empty %}
+<p class="muted">No notifications yet. When someone bids on your ask — or picks your bid — you'll hear about it here.</p>
+{% endfor %}
+{% endblock %}

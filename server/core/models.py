@@ -9,6 +9,7 @@ from django.contrib.auth.models import (
 from django.contrib.gis.db import models
 from django.contrib.postgres.indexes import GistIndex
 from django.contrib.sessions.base_session import AbstractBaseSession
+from django.urls import reverse
 from django.utils import timezone
 
 # Policy constants (mirror the const_* SQL functions in design/data-model.md).
@@ -423,6 +424,118 @@ class Report(models.Model):
 
     def __str__(self):
         return f"{self.reporter.name} → {self.reported_user.name} ({self.reason})"
+
+
+class NotificationType(models.TextChoices):
+    BID_PLACED = "bid_placed", "New bid on your ask"
+    BID_CHOSEN = "bid_chosen", "Your bid was chosen"
+    SOLID_FULFILLED = "solid_fulfilled", "A solid you helped with was fulfilled"
+    ASK_WITHDRAWN = "ask_withdrawn", "An ask you were helping with was withdrawn"
+    ASK_REOPENED = "ask_reopened", "You were released from a solid"
+    BID_WITHDRAWN = "bid_withdrawn", "Your chosen helper stepped back"
+
+
+# Truncation width for the ask description embedded in a notification's one-line copy.
+NOTIFICATION_DESC_CHARS = 60
+
+# Per-type copy templates, formatted with {who} (the actor's name) and {desc} (the ask
+# description). Keyed by NotificationType so copy can't silently diverge from the enum: a
+# new type with no entry here raises KeyError at render time, and `test_notification_copy_
+# is_total` asserts the mapping covers every member. There is deliberately NO fallback
+# string — a mystery "you have a notification" is worse than a caught, loud omission.
+_NOTIFICATION_TEMPLATES = {
+    NotificationType.BID_PLACED: "{who} offered to help with “{desc}”.",
+    NotificationType.BID_CHOSEN: "{who} chose your bid on “{desc}” — time to arrange the details.",
+    NotificationType.SOLID_FULFILLED: "A solid you helped with was marked fulfilled — “{desc}”. Thanks!",
+    NotificationType.ASK_WITHDRAWN: "{who} withdrew “{desc}” — that arrangement is off.",
+    NotificationType.ASK_REOPENED: "{who} sent “{desc}” back to open — you’re no longer the chosen helper.",
+    NotificationType.BID_WITHDRAWN: "{who} stepped back from “{desc}” — it’s open for bids again.",
+}
+
+_NOTIFICATION_ICONS = {
+    NotificationType.BID_PLACED: "🙋",
+    NotificationType.BID_CHOSEN: "🎉",
+    NotificationType.SOLID_FULFILLED: "✅",
+    NotificationType.ASK_WITHDRAWN: "🚫",
+    NotificationType.ASK_REOPENED: "↩️",
+    NotificationType.BID_WITHDRAWN: "↩️",
+}
+
+
+class Notification(models.Model):
+    """An in-app notification for one recipient about one domain event. Follows the Report
+    pattern — a typed row with nullable context FKs, no polymorphism. Copy, icon, and the
+    deep-link target are *derived* from `type` + context at render time (nothing denormalized),
+    so a later edit to wording or an admin content-suppression is reflected retroactively.
+    `read_at IS NULL` = unread, which drives the nav badge. Rows are derived state (like
+    `sessions`): `recipient` CASCADEs, context FKs SET_NULL so a withdrawn solid / purged
+    thread doesn't take the notification with it (the copy still stands; the link degrades)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    recipient = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="notifications"
+    )
+    # The other party whose action triggered this (for the "{Bidder}"/"{Asker}" in the copy).
+    actor = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    type = models.CharField(max_length=20, choices=NotificationType)
+    solid = models.ForeignKey(
+        Solid, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    bid = models.ForeignKey(
+        Bid, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["recipient", "-created_at"]),  # the list page
+            models.Index(
+                fields=["recipient"],
+                condition=models.Q(read_at__isnull=True),
+                name="notifications_unread_idx",  # the badge count
+            ),
+        ]
+
+    @property
+    def actor_name(self):
+        return self.actor.name if self.actor else "Someone"
+
+    @property
+    def icon(self):
+        return _NOTIFICATION_ICONS.get(self.type, "🔔")
+
+    def _desc(self):
+        # display_description honors admin content-suppression; fall back if the solid is gone.
+        if not self.solid_id:
+            return "a solid"
+        text = self.solid.display_description
+        if len(text) > NOTIFICATION_DESC_CHARS:
+            text = text[:NOTIFICATION_DESC_CHARS].rstrip() + "…"
+        return text
+
+    @property
+    def message(self):
+        # KeyError here (a type with no template) is intentional — see _NOTIFICATION_TEMPLATES.
+        return _NOTIFICATION_TEMPLATES[self.type].format(who=self.actor_name, desc=self._desc())
+
+    @property
+    def target_url(self):
+        # Chosen-bid notice deep-links into the thread to arrange details; the rest to the ask.
+        if self.type == NotificationType.BID_CHOSEN and self.conversation_id:
+            return reverse("conversation", args=[self.conversation_id])
+        if self.solid_id:
+            return reverse("solid_detail", args=[self.solid_id])
+        return reverse("notifications")
+
+    def __str__(self):
+        return f"{self.type} → {self.recipient.name}"
 
 
 class GeocoderUsage(models.Model):

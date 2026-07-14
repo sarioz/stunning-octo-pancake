@@ -8,6 +8,7 @@ from django.utils import timezone
 from .models import (
     Bid,
     BidStatus,
+    Notification,
     Report,
     Solid,
     SolidStatus,
@@ -281,3 +282,18 @@ class ReportAdmin(admin.ModelAdmin):
 class UserBlockAdmin(admin.ModelAdmin):
     list_display = ("blocker", "blocked", "created_at")
     search_fields = ("blocker__name", "blocked__name")
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    # Read-only support view: notifications are emitted by the app, never authored here.
+    list_display = ("created_at", "type", "recipient", "actor", "read_at")
+    list_filter = ("type", ("read_at", admin.EmptyFieldListFilter))
+    search_fields = ("recipient__name", "actor__name")
+    raw_id_fields = ("recipient", "actor", "solid", "bid", "conversation")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
