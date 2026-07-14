@@ -8,7 +8,7 @@
     <h3 class="row" style="gap:9px;">{% include "_avatar.html" with user=row.other %} {{ row.other.name }} {% include "_deactivated_tag.html" with person=row.other %}{% if row.unread %} <span class="pill tag">new</span>{% endif %}</h3>
     {% if row.convo.last_message_at %}<span class="muted">{{ row.convo.last_message_at|date:"M j, H:i" }}</span>{% endif %}
   </div>
-  <p class="muted">Re: {{ row.convo.solid.description|truncatechars:70 }}</p>
+  <p class="muted">Re: {{ row.convo.solid.display_description|truncatechars:70 }}</p>
 </a>
 {% empty %}
 <p class="muted">No conversations yet. They open when an asker chooses your bid — or when you choose someone for your own ask.</p>

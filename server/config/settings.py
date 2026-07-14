@@ -1,6 +1,7 @@
 """Django settings for the Solid app (walking skeleton)."""
 from pathlib import Path
 import os
+import sys
 
 from dotenv import load_dotenv
 
@@ -73,6 +74,12 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+# Under `manage.py test`, swap the deliberately-slow PBKDF2 hasher (the whole point of
+# which is to be expensive) for a fast one. The suite creates and logs in many users; real
+# hashing dominates runtime (~60x slower) and buys nothing in tests. Production is untouched.
+if len(sys.argv) > 1 and sys.argv[1] == "test":
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"

@@ -123,6 +123,7 @@ class LocationMode(models.TextChoices):
 class WithdrawnReason(models.TextChoices):
     ASKER = "asker", "Withdrawn by asker"  # deliberate
     EXPIRED = "expired", "Expired"  # auto-withdrawn past expires_at (sweep, later)
+    MODERATOR = "moderator", "Removed by a moderator"  # admin takedown
 
 
 class Solid(models.Model):
@@ -205,6 +206,21 @@ class Solid(models.Model):
             and self.expires_at <= timezone.now()
         )
 
+    @property
+    def is_admin_removed(self):
+        """Withdrawn via a moderator takedown (vs the asker's own withdrawal or expiry)."""
+        return (
+            self.status == SolidStatus.WITHDRAWN
+            and self.withdrawn_reason == WithdrawnReason.MODERATOR
+        )
+
+    @property
+    def display_description(self):
+        """User-facing description — suppressed to a neutral stub once a moderator removes
+        the ask (the "by a moderator" provenance is shown to the owner separately, so the
+        stub itself doesn't advertise moderation). Original stays in the row for admin/audit."""
+        return "This ask was removed." if self.is_admin_removed else self.description
+
     def __str__(self):
         return self.description[:60]
 
@@ -219,6 +235,7 @@ class BidStatus(models.TextChoices):
     CANCELED_BY_ASKER = "canceled_by_asker", "Canceled by asker"  # fall-through release
     ASK_WITHDRAWN = "ask_withdrawn", "Ask withdrawn"
     ASK_RESOLVED_BY_ANOTHER = "ask_resolved_by_another", "Ask resolved by another"
+    REMOVED_BY_ADMIN = "removed_by_admin", "Removed by a moderator"  # direct admin retraction
 
 
 class Bid(models.Model):
@@ -239,6 +256,16 @@ class Bid(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["solid", "bidder"], name="one_bid_per_user"),
         ]
+
+    @property
+    def is_admin_removed(self):
+        return self.status == BidStatus.REMOVED_BY_ADMIN
+
+    @property
+    def display_note(self):
+        """Bid note — suppressed once a moderator removes the bid (the note is the
+        reportable content). Original stays in the row for admin/audit."""
+        return None if self.is_admin_removed else self.note
 
     def __str__(self):
         return f"{self.bidder.name} → {self.solid.description[:40]} ({self.status})"

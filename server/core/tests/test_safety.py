@@ -13,6 +13,7 @@ from core.models import (
     Solid,
     SolidStatus,
     UserBlock,
+    WithdrawnReason,
 )
 from .factories import make_user
 
@@ -337,3 +338,241 @@ class ReportTests(TestCase):
         self.assertEqual(
             Report.objects.filter(reporter=self.reporter, solid=solid).count(), 2
         )
+
+
+class AdminModerationActionTests(TestCase):
+    """The moderation admin actions run the same cascades as the user-facing flows."""
+
+    def setUp(self):
+        self.mod = make_user("mod@example.com", "Mo Mod", is_staff=True, is_superuser=True)
+        self.client.login(email="mod@example.com", password="pw-mod@example.com")
+        self.asker = make_user("a@example.com", "Ada Asker")
+        self.helper = make_user("h@example.com", "Hank Helper")
+
+    def _run_action(self, changelist, action, pk):
+        return self.client.post(
+            reverse(changelist),
+            {"action": action, "_selected_action": [str(pk)]},
+        )
+
+    def test_suspend_user_action_cascades(self):
+        solid, bid, convo = _choose(self.asker, self.helper)
+        self._run_action("admin:core_user_changelist", "suspend_users", self.asker.id)
+
+        self.asker.refresh_from_db(); solid.refresh_from_db()
+        bid.refresh_from_db(); convo.refresh_from_db()
+        self.assertFalse(self.asker.is_active)
+        self.assertIsNotNone(self.asker.deactivated_at)
+        self.assertEqual(solid.status, SolidStatus.WITHDRAWN)  # their in-progress ask closed
+        self.assertEqual(solid.withdrawn_reason, WithdrawnReason.MODERATOR)  # provenance
+        self.assertEqual(bid.status, BidStatus.ASK_WITHDRAWN)  # cascade stays ask_withdrawn
+        self.assertIsNotNone(convo.archived_at)
+
+    def test_suspend_marks_users_own_bid_removed_by_admin(self):
+        # The suspended user's *own* outstanding bid on someone else's solid is a moderator
+        # takedown, not a voluntary withdrawal.
+        other = make_user("o@example.com", "Ozzy Other")
+        their_solid = _remote_solid(other, "Someone else's ask")
+        my_bid = Bid.objects.create(solid=their_solid, bidder=self.asker, status=BidStatus.PENDING)
+        self._run_action("admin:core_user_changelist", "suspend_users", self.asker.id)
+        my_bid.refresh_from_db()
+        self.assertEqual(my_bid.status, BidStatus.REMOVED_BY_ADMIN)
+
+    def test_withdraw_solid_action_cascades(self):
+        solid, bid, convo = _choose(self.asker, self.helper)
+        self._run_action("admin:core_solid_changelist", "withdraw_solids", solid.id)
+
+        solid.refresh_from_db(); bid.refresh_from_db(); convo.refresh_from_db()
+        self.assertEqual(solid.status, SolidStatus.WITHDRAWN)
+        self.assertEqual(solid.withdrawn_reason, WithdrawnReason.MODERATOR)
+        self.assertEqual(bid.status, BidStatus.ASK_WITHDRAWN)
+        self.assertIsNotNone(convo.archived_at)
+
+    def test_retract_bid_action_releases_chosen(self):
+        solid, bid, convo = _choose(self.asker, self.helper)
+        self._run_action("admin:core_bid_changelist", "withdraw_bids", bid.id)
+
+        solid.refresh_from_db(); bid.refresh_from_db(); convo.refresh_from_db()
+        self.assertEqual(bid.status, BidStatus.REMOVED_BY_ADMIN)  # admin takedown, not bidder
+        self.assertEqual(solid.status, SolidStatus.OPEN)  # chosen bid released → back to open
+        self.assertIsNotNone(convo.archived_at)
+
+    def test_reactivate_user_action_re_enables_login(self):
+        solid, bid, convo = _choose(self.asker, self.helper)
+        self._run_action("admin:core_user_changelist", "suspend_users", self.asker.id)
+        self._run_action("admin:core_user_changelist", "reactivate_users", self.asker.id)
+
+        self.asker.refresh_from_db(); solid.refresh_from_db()
+        self.assertTrue(self.asker.is_active)
+        self.assertIsNone(self.asker.deactivated_at)  # invariant restored
+        # The suspension cascade is one-way: the withdrawn ask stays terminal.
+        self.assertEqual(solid.status, SolidStatus.WITHDRAWN)
+        self.assertEqual(solid.withdrawn_reason, WithdrawnReason.MODERATOR)
+
+    def test_reactivate_skips_active_users(self):
+        # A no-op on someone already active must not clobber their live deactivated_at=None.
+        self._run_action("admin:core_user_changelist", "reactivate_users", self.asker.id)
+        self.asker.refresh_from_db()
+        self.assertTrue(self.asker.is_active)
+        self.assertIsNone(self.asker.deactivated_at)
+
+
+class ReportPageActionTests(TestCase):
+    """Object-level moderation buttons on the Report change page."""
+
+    def setUp(self):
+        self.mod = make_user("mod@example.com", "Mo Mod", is_staff=True, is_superuser=True)
+        self.client.login(email="mod@example.com", password="pw-mod@example.com")
+        self.asker = make_user("a@example.com", "Ada Asker")
+        self.helper = make_user("h@example.com", "Hank Helper")
+
+    def _report(self, **fields):
+        return Report.objects.create(
+            reporter=self.helper, reported_user=self.asker, reason=ReportReason.SPAM, **fields
+        )
+
+    def test_change_page_renders_action_buttons(self):
+        solid = _remote_solid(self.asker, "Sketchy ask")
+        report = self._report(solid=solid)
+        resp = self.client.get(reverse("admin:core_report_change", args=[report.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Moderation actions")
+        self.assertContains(resp, "Withdraw this ask")
+        self.assertContains(resp, "Suspend this user")
+        self.assertContains(resp, "Mark handled")
+
+    def test_change_page_notes_when_ask_already_withdrawn(self):
+        # The withdraw button hides, but a note explains why (not a silent omission).
+        solid = _remote_solid(self.asker, "Gone ask")
+        solid.status = SolidStatus.WITHDRAWN
+        solid.withdrawn_reason = WithdrawnReason.MODERATOR
+        solid.save()
+        report = self._report(solid=solid)
+        resp = self.client.get(reverse("admin:core_report_change", args=[report.pk]))
+        self.assertContains(resp, "already withdrawn")
+        self.assertNotContains(resp, "Withdraw this ask")
+
+    def test_withdraw_ask_button(self):
+        solid, bid, convo = _choose(self.asker, self.helper)
+        report = self._report(solid=solid)
+        resp = self.client.post(reverse("admin:core_report_withdraw_solid", args=[report.pk]))
+        self.assertEqual(resp.status_code, 302)  # back to the report page
+        solid.refresh_from_db(); bid.refresh_from_db(); convo.refresh_from_db()
+        self.assertEqual(solid.status, SolidStatus.WITHDRAWN)
+        self.assertEqual(solid.withdrawn_reason, WithdrawnReason.MODERATOR)
+        self.assertEqual(bid.status, BidStatus.ASK_WITHDRAWN)
+        self.assertIsNotNone(convo.archived_at)
+
+    def test_retract_bid_button(self):
+        solid, bid, convo = _choose(self.asker, self.helper)
+        # A bid reported by the asker; retracting a chosen bid reopens the solid.
+        report = Report.objects.create(
+            reporter=self.asker, reported_user=self.helper, bid=bid, reason=ReportReason.SPAM
+        )
+        self.client.post(reverse("admin:core_report_retract_bid", args=[report.pk]))
+        solid.refresh_from_db(); bid.refresh_from_db()
+        self.assertEqual(bid.status, BidStatus.REMOVED_BY_ADMIN)
+        self.assertEqual(solid.status, SolidStatus.OPEN)
+
+    def test_suspend_user_button(self):
+        solid = _remote_solid(self.asker, "Their open ask")
+        report = self._report(solid=solid)
+        self.client.post(reverse("admin:core_report_suspend_user", args=[report.pk]))
+        self.asker.refresh_from_db(); solid.refresh_from_db()
+        self.assertFalse(self.asker.is_active)
+        self.assertEqual(solid.status, SolidStatus.WITHDRAWN)
+        self.assertEqual(solid.withdrawn_reason, WithdrawnReason.MODERATOR)
+
+    def test_suspended_user_report_shows_reactivate_not_suspend(self):
+        from core.views import deactivate_user
+
+        deactivate_user(self.asker, timezone.now(), by_admin=True)
+        report = self._report()
+        resp = self.client.get(reverse("admin:core_report_change", args=[report.pk]))
+        self.assertContains(resp, "Reactivate this user")
+        self.assertNotContains(resp, "Suspend this user")
+
+    def test_reactivate_user_button(self):
+        from core.views import deactivate_user
+
+        deactivate_user(self.asker, timezone.now(), by_admin=True)
+        report = self._report()
+        resp = self.client.post(reverse("admin:core_report_reactivate_user", args=[report.pk]))
+        self.assertEqual(resp.status_code, 302)  # back to the report page
+        self.asker.refresh_from_db()
+        self.assertTrue(self.asker.is_active)
+        self.assertIsNone(self.asker.deactivated_at)
+
+    def test_mark_handled_button(self):
+        report = self._report()
+        self.client.post(reverse("admin:core_report_mark_handled", args=[report.pk]))
+        report.refresh_from_db()
+        self.assertIsNotNone(report.handled_at)
+        self.assertEqual(report.handled_by_id, self.mod.id)
+
+    def test_action_requires_post(self):
+        # A GET on an action URL must not mutate — just bounce back to the report page.
+        solid = _remote_solid(self.asker, "Their open ask")
+        report = self._report(solid=solid)
+        self.client.get(reverse("admin:core_report_withdraw_solid", args=[report.pk]))
+        solid.refresh_from_db()
+        self.assertEqual(solid.status, SolidStatus.OPEN)  # unchanged
+
+
+class ModerationVisibilityTests(TestCase):
+    """Moderation provenance is owner-visible only (the chosen policy)."""
+
+    def setUp(self):
+        self.asker = make_user("a@example.com", "Ada Asker")
+        self.helper = make_user("h@example.com", "Hank Helper")
+        self.viewer = make_user("v@example.com", "Val Viewer")
+
+    def _login(self, who):
+        self.client.login(email=who.email, password="pw-" + who.email)
+
+    def _remove_ask(self, description):
+        solid = _remote_solid(self.asker, description)
+        solid.status = SolidStatus.WITHDRAWN
+        solid.withdrawn_reason = WithdrawnReason.MODERATOR
+        solid.save()
+        return solid
+
+    def test_admin_removed_ask_hides_description_from_everyone(self):
+        solid = self._remove_ask("SUPER SECRET ASK TEXT")
+        for who in (self.asker, self.viewer):
+            self._login(who)
+            resp = self.client.get(reverse("solid_detail", args=[solid.id]))
+            self.assertNotContains(resp, "SUPER SECRET ASK TEXT")  # original never shown
+            self.assertContains(resp, "This ask was removed")      # neutral stub
+
+    def test_admin_removed_ask_provenance_is_owner_only(self):
+        solid = self._remove_ask("some ask")
+        self._login(self.asker)
+        resp = self.client.get(reverse("solid_detail", args=[solid.id]))
+        self.assertContains(resp, "removed by a moderator")  # owner sees provenance
+        self._login(self.viewer)
+        resp = self.client.get(reverse("solid_detail", args=[solid.id]))
+        self.assertNotContains(resp, "removed by a moderator")  # others: generic
+        self.assertContains(resp, "This solid was withdrawn")
+
+    def test_admin_removed_bid_hidden_from_asker(self):
+        solid = _remote_solid(self.asker, "Open ask")
+        Bid.objects.create(
+            solid=solid, bidder=self.helper, note="ABUSIVE NOTE TEXT",
+            status=BidStatus.REMOVED_BY_ADMIN,
+        )
+        self._login(self.asker)
+        resp = self.client.get(reverse("solid_detail", args=[solid.id]))
+        self.assertNotContains(resp, "ABUSIVE NOTE TEXT")  # reportable note gone
+        self.assertNotContains(resp, "Hank Helper")  # bid row dropped entirely
+
+    def test_admin_removed_bid_is_a_stub_for_the_bidder(self):
+        solid = _remote_solid(self.asker, "Open ask")
+        Bid.objects.create(
+            solid=solid, bidder=self.helper, note="ABUSIVE NOTE TEXT",
+            status=BidStatus.REMOVED_BY_ADMIN,
+        )
+        self._login(self.helper)
+        resp = self.client.get(reverse("solid_detail", args=[solid.id]))
+        self.assertContains(resp, "Removed by a moderator")  # status stub on their own bid
+        self.assertNotContains(resp, "ABUSIVE NOTE TEXT")  # own note suppressed too

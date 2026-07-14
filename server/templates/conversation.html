@@ -8,7 +8,7 @@
     <h1 class="row" style="gap:10px;">{% include "_avatar.html" with user=other %} {{ other.name }} {% include "_deactivated_tag.html" with person=other %}</h1>
     <span class="pill {{ convo.solid.status_pill }}">{{ convo.solid.get_status_display }}</span>
   </div>
-  <p class="muted">Re: <a href="{% url 'solid_detail' convo.solid.id %}">{{ convo.solid.description|truncatechars:80 }}</a></p>
+  <p class="muted">Re: <a href="{% url 'solid_detail' convo.solid.id %}">{{ convo.solid.display_description|truncatechars:80 }}</a></p>
   {% if other.is_active %}<p class="small" style="margin:0;"><a class="muted" href="{% url 'report_user' other.id %}">🚩 Report {{ other.name }}</a></p>{% endif %}
 </div>
 

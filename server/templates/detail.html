@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}{{ solid.description|truncatechars:40 }} · Solid{% endblock %}
+{% block title %}{{ solid.display_description|truncatechars:40 }} · Solid{% endblock %}
 {% block content %}
 <p><a class="muted" href="{% url 'feed' %}">← Back to feed</a></p>
 
 <div class="card">
   <div class="row spread">
-    <h1>{{ solid.description }}</h1>
+    <h1>{{ solid.display_description }}</h1>
     <span class="pill {{ solid.status_pill }}">{{ solid.get_status_display }}</span>
   </div>
   <div class="meta">
@@ -32,7 +32,8 @@
 {% if solid.status == 'resolved' %}
   <p class="banner">✓ Resolved — {{ solid.actual_hours }}h spent{% if solid.chosen_bid %}, fulfilled by {{ solid.chosen_bid.bidder.name }} {% include "_deactivated_tag.html" with person=solid.chosen_bid.bidder %}{% endif %}.</p>
 {% elif solid.status == 'withdrawn' %}
-  <p class="banner">This solid was withdrawn{% if solid.withdrawn_reason == 'expired' %} (expired){% endif %}.</p>
+  {# Owner sees moderation provenance; others just see a generic "withdrawn". #}
+  <p class="banner">This solid was withdrawn{% if solid.withdrawn_reason == 'expired' %} (expired){% elif solid.withdrawn_reason == 'moderator' and is_asker %} — removed by a moderator{% endif %}.</p>
 {% endif %}
 
 {% if is_asker %}
@@ -109,7 +110,7 @@
         <h3>Your bid</h3>
         <span class="pill tag">{{ my_bid.get_status_display }}</span>
       </div>
-      {% if my_bid.note %}<p>{{ my_bid.note }}</p>{% endif %}
+      {% if my_bid.display_note %}<p>{{ my_bid.display_note }}</p>{% endif %}
       {% if my_bid.status == 'pending' or my_bid.status == 'chosen' %}
       <form method="post" action="{% url 'withdraw_bid' my_bid.id %}" onsubmit="return confirm('Withdraw your bid?');">{% csrf_token %}
         <button class="btn sm danger" type="submit">Withdraw bid</button>

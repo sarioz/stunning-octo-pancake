@@ -440,18 +440,8 @@ def deactivate_account(request):
             now = timezone.now()
             with transaction.atomic():
                 # Close everything still live so nothing dangles for a counterparty.
-                for solid in user.solids.filter(
-                    status__in=[SolidStatus.OPEN, SolidStatus.IN_PROGRESS]
-                ):
-                    _apply_withdraw_solid(solid, now)
-                for bid in user.bids.select_related("solid").filter(
-                    status__in=[BidStatus.PENDING, BidStatus.CHOSEN]
-                ):
-                    _apply_withdraw_bid(bid, now)
-                user.is_active = False
-                user.deactivated_at = now
-                user.save(update_fields=["is_active", "deactivated_at", "updated_at"])
-                logout(request)  # flush the session; is_active=False blocks re-login
+                deactivate_user(user, now)
+                logout(request)  # also flush this request's session object + cookie
             messages.success(request, "Your account has been deactivated.")
             # Land on the sign-in page (not the anonymous marketing hero, which would
             # invite a just-deactivated user to sign up again).
@@ -558,8 +548,11 @@ def solid_detail(request, solid_id):
     if is_asker:
         # Chosen bid first (it's what the asker cares about), then the rest newest-first.
         # `reported` flags bids the asker already has an open report against.
+        # A moderator-removed bid is hidden from the asker entirely (its note is the
+        # reportable content); the bidder still sees a stub in their own history.
         context["bids"] = (
             solid.bids.select_related("bidder")
+            .exclude(status=BidStatus.REMOVED_BY_ADMIN)
             .annotate(
                 is_chosen=Case(
                     When(pk=solid.chosen_bid_id, then=0),
@@ -693,29 +686,30 @@ def _archive_conversation(bid_id, when):
     Conversation.objects.filter(bid_id=bid_id, archived_at__isnull=True).update(archived_at=when)
 
 
-def _apply_withdraw_solid(solid, now):
-    """Withdraw one of the asker's own open/in_progress solids. Row updates only —
-    the caller owns the transaction. Shared by the withdraw view and account
-    deactivation."""
+def _apply_withdraw_solid(solid, now, reason=WithdrawnReason.ASKER):
+    """Withdraw an open/in_progress solid. `reason` records provenance (asker vs a
+    moderator takedown). Row updates only — the caller owns the transaction. Shared by
+    the withdraw view, account deactivation, and admin moderation."""
     if solid.chosen_bid_id:
         _archive_conversation(solid.chosen_bid_id, now)
-    # Every non-terminal bid closes as ask_withdrawn.
+    # Every non-terminal bid closes as ask_withdrawn (the bidder's own view of "the ask
+    # went away" is the same however the ask was withdrawn; provenance lives on `reason`).
     solid.bids.filter(status__in=[BidStatus.PENDING, BidStatus.CHOSEN]).update(
         status=BidStatus.ASK_WITHDRAWN, updated_at=now
     )
     solid.status = SolidStatus.WITHDRAWN
     solid.withdrawn_at = now
-    solid.withdrawn_reason = WithdrawnReason.ASKER
+    solid.withdrawn_reason = reason
     solid.save(update_fields=["status", "withdrawn_at", "withdrawn_reason", "updated_at"])
 
 
-def _apply_withdraw_bid(bid, now):
-    """Retract one of the bidder's own non-terminal bids. If it was the chosen bid,
-    the solid falls back to open and its conversation is archived. Row updates only —
-    the caller owns the transaction. Shared by the withdraw view and deactivation."""
+def _apply_withdraw_bid(bid, now, status=BidStatus.WITHDRAWN_BY_BIDDER):
+    """Retract a non-terminal bid to `status` (bidder-initiated vs a moderator takedown).
+    If it was the chosen bid, the solid falls back to open and its conversation is
+    archived. Row updates only — the caller owns the transaction."""
     solid = bid.solid
     was_chosen = solid.chosen_bid_id == bid.id
-    bid.status = BidStatus.WITHDRAWN_BY_BIDDER
+    bid.status = status
     bid.save(update_fields=["status", "updated_at"])
     if was_chosen:
         _archive_conversation(bid.id, now)
@@ -755,6 +749,39 @@ def _apply_block_cascade(blocker, blocked, now):
         bidder=blocker, solid__asker=blocked, status__in=live
     ):
         _terminate_bid_on_block(bid, BidStatus.WITHDRAWN_BY_BIDDER, now)
+
+
+def deactivate_user(user, now, by_admin=False):
+    """Soft-delete a user with the full cascade: withdraw their open/in_progress asks,
+    retract their non-terminal bids, revoke every session (kick all devices), then mark
+    inactive. `by_admin` distinguishes a moderator suspension (their asks → `moderator`,
+    their bids → `removed_by_admin`) from voluntary self-deactivation (`asker` /
+    `withdrawn_by_bidder`). Row updates only — caller owns the transaction."""
+    solid_reason = WithdrawnReason.MODERATOR if by_admin else WithdrawnReason.ASKER
+    bid_status = BidStatus.REMOVED_BY_ADMIN if by_admin else BidStatus.WITHDRAWN_BY_BIDDER
+    for solid in user.solids.filter(
+        status__in=[SolidStatus.OPEN, SolidStatus.IN_PROGRESS]
+    ):
+        _apply_withdraw_solid(solid, now, reason=solid_reason)
+    for bid in user.bids.select_related("solid").filter(
+        status__in=[BidStatus.PENDING, BidStatus.CHOSEN]
+    ):
+        _apply_withdraw_bid(bid, now, status=bid_status)
+    Session.objects.filter(user=user).delete()  # is_active=False only blocks re-login
+    user.is_active = False
+    user.deactivated_at = now
+    user.save(update_fields=["is_active", "deactivated_at", "updated_at"])
+
+
+def reactivate_user(user, now):
+    """Reverse a suspension: re-enable login and clear the deactivation timestamp, keeping
+    the invariant `deactivated_at IS NOT NULL` ⟺ `is_active = False`. This restores the
+    account going forward only — the cascade run at suspension moved their asks/bids to
+    terminal states, which stay terminal (a withdrawn/retracted item never reopens). The
+    user returns to a cleaned-out slate. Row update only — caller owns the transaction."""
+    user.is_active = True
+    user.deactivated_at = None
+    user.save(update_fields=["is_active", "deactivated_at", "updated_at"])
 
 
 @login_required

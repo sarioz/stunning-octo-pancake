@@ -9,7 +9,7 @@
 {% with s=row.solid %}
 <div class="card"{% if s.status == 'resolved' or s.status == 'withdrawn' %} style="opacity:.85;"{% endif %}>
   <div class="row spread">
-    <h3><a href="{% url 'solid_detail' s.id %}">{{ s.description }}</a></h3>
+    <h3><a href="{% url 'solid_detail' s.id %}">{{ s.display_description }}</a></h3>
     <span class="pill {{ s.status_pill }}">{{ s.get_status_display }}</span>
   </div>
   <div class="meta">
@@ -68,7 +68,7 @@
 {% with b=row.bid %}
 <div class="card"{% if b.status != 'pending' and b.status != 'chosen' %} style="opacity:.85;"{% endif %}>
   <div class="row spread">
-    <h3><a href="{% url 'solid_detail' b.solid.id %}">{{ b.solid.description }}</a></h3>
+    <h3><a href="{% url 'solid_detail' b.solid.id %}">{{ b.solid.display_description }}</a></h3>
     <span class="pill {{ b.solid.status_pill }}">{{ b.solid.get_status_display }}</span>
   </div>
   <div class="meta">
