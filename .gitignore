@@ -2,3 +2,6 @@
 Thumbs.db
 *~
 *.swp
+
+# Compose secrets (repo-root .env consumed by docker-compose). Never commit real secrets.
+.env

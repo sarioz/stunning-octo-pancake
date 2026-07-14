@@ -1,0 +1,10 @@
+# Runtime dependencies (pinned to the known-good dev versions).
+# Deliberately excludes the cairosvg/pillow tree — not referenced anywhere in the app;
+# it was dev-only tooling for offline asset generation, never a runtime dependency.
+Django==6.0.7
+psycopg2-binary==2.9.12
+python-dotenv==1.2.2
+requests==2.34.2
+gunicorn==23.0.0        # WSGI server for the container
+whitenoise==6.9.0       # in-process static-file serving (compressed + hashed)
+redis==5.2.1            # driver for Django's built-in RedisCache

@@ -1,0 +1,48 @@
+# Portable stack for the Solid app: web (gunicorn + WhiteNoise), db (PostGIS), redis (shared
+# cache), scheduler (supercronic). Copy .env.example -> .env, then `docker compose up --build`.
+# Only web publishes a host port (WEB_PORT, default 8001) to stay clear of the dev server on 8000.
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    env_file: .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # No host port: reached over the compose network as db:5432. To poke it from the host,
+    # deliberately add:  ports: ["5433:5432"]
+
+  redis:
+    image: redis:7-alpine
+    # Pure cache — no persistence, no host port (reached as redis:6379).
+
+  web:
+    build: ./server
+    command: ["gunicorn", "config.wsgi", "-b", "0.0.0.0:8000", "-w", "3"]
+    env_file: .env
+    environment:
+      ROLE: web
+    ports:
+      - "${WEB_PORT:-8001}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  scheduler:
+    build: ./server
+    command: ["supercronic", "/app/crontab"]
+    env_file: .env
+    environment:
+      ROLE: scheduler
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -1,0 +1,5 @@
+# supercronic schedule (run by the "scheduler" service). Cron fields: min hour dom mon dow.
+# Auto-withdraw open solids past their expires_at — every 15 minutes.
+*/15 * * * * python manage.py expire_solids
+# Purge sessions past their idle/absolute expiry — hourly, off the top of the hour.
+17 * * * * python manage.py sweep_sessions

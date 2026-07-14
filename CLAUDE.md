@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Design done; implementation just beginning. **Stack is chosen: Python / Django + GeoDjango, PostgreSQL + PostGIS** (server-rendered templates reusing the mockups). No application code or build tooling exists yet — the next step is a walking skeleton (sign-up → post a solid → feed), then layering in PostGIS proximity.
+Implemented and running. **Stack: Python / Django + GeoDjango, PostgreSQL + PostGIS** (server-rendered templates reusing the mockups). The app lives in `server/`; it runs locally via the venv + `runserver`, and is **containerized for portability** — `cp .env.example .env && docker compose up --build` brings up web (gunicorn + WhiteNoise) · db (PostGIS) · redis · scheduler (supercronic) on `http://localhost:8001`. See `README.md`.
 
 What exists:
 - `high_level_spec.txt` — the source-of-truth product spec.
