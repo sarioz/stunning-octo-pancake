@@ -33,7 +33,7 @@ CREATE TYPE withdrawn_reason  AS ENUM ('asker', 'expired', 'moderator');      --
 ```
 
 - **`solid_status`** — the ask's lifecycle (a *solid* **is** the ask, so there's no separate "ask status"). `resolved` and `withdrawn` are terminal.
-- **`location_mode`** — `remote` (default, no place), or in-person where a place is `preferred` or `required`.
+- **`location_mode`** — `remote` (default, no place), or in-person where a place is `preferred` or `required`. `preferred` means in-person is preferred but **remote is acceptable**, so the feed treats `preferred` as *remote-eligible* (surfaced to distant/home-less searchers who include remote, alongside pure `remote`); only `required` is in-person-only.
 - **`bid_status`** — lifecycle of one `(solid, bidder)` pair. Active: `pending` → `chosen`. Terminal: `fulfilled` (chosen bid whose solid resolved — happy path), `withdrawn_by_bidder` (bidder backed out), `canceled_by_asker` (asker released the chosen bidder on fall-through), `ask_withdrawn` (asker withdrew the whole solid), `ask_resolved_by_another` (solid resolved with a *different* bidder), `removed_by_admin` (a moderator retracted this specific bid — see Safety). Every terminal row keeps its `UNIQUE(solid_id, bidder_id)` slot, so a bidder never re-bids the same solid.
 - **`place_granularity`** — how coarse a chosen place is; drives the non-blocking "want to narrow it?" nudge (fires when coarser than `neighborhood`) and the coarse↔precise public/private split.
 - **`withdrawn_reason`** — why a solid was withdrawn: by the `asker` (deliberate), `expired` (auto-withdrawn past `expires_at`), or `moderator` (admin takedown — see Safety), so history and moderation can distinguish them. Only the owner is shown the `moderator` provenance; others see a generic "withdrawn."
@@ -416,7 +416,9 @@ WHERE s.status = 'open'
   AND (s.expires_at IS NULL OR s.expires_at > now())
   AND (:max_hours IS NULL OR s.size_hours <= :max_hours)
   AND (
-        (:include_remote AND s.location_mode = 'remote')
+        -- "remote-eligible" = doable from anywhere: pure remote OR preferred-in-person
+        -- (in-person preferred, remote acceptable). Only 'required' is in-person-only.
+        (:include_remote AND s.location_mode IN ('remote', 'preferred'))
      OR (s.location_point IS NOT NULL AND ST_DWithin(s.location_point, :point, :radius_m))
       )
 ORDER BY meters NULLS LAST, s.created_at DESC   -- local (in-person) asks first, remote last
@@ -428,7 +430,7 @@ Scaling notes:
 - The partial GiST index on `location_point WHERE status='open'` keeps proximity fast and small (only open solids are searchable).
 - `ST_DWithin` (index-assisted) for the radius; `ST_Distance` only to display/sort the survivors.
 - **[implemented]** Keyset paging over `(distance NULLS LAST, created_at DESC, id DESC)` — the `id` tiebreak makes cursor boundaries exact; remote (null-distance) rows page last. No `OFFSET`.
-- Distance applies to in-person solids only; the `include_remote` toggle handles remote asks separately — no ambiguous combined dropdown.
+- Distance applies to in-person solids only; the `include_remote` toggle handles remote-eligible asks (`remote` + `preferred`) separately — no ambiguous combined dropdown. A `preferred` ask within radius still shows via proximity regardless of the toggle; the toggle only adds the remote-eligible ones reachable from anywhere.
 - Keyset pagination over `(created_at, id)` rather than OFFSET for large result sets.
 
 ---

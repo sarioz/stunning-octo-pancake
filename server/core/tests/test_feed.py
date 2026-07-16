@@ -90,6 +90,30 @@ class FeedProximityTests(TestCase):
         body = resp.content.decode()
         self.assertLess(body.index("Walk my dog nearby"), body.index("Proofread my essay"))
 
+    def test_preferred_beyond_radius_shown_when_remote_ticked(self):
+        # "Preferred in-person" is remote-eligible: a far one is reachable via the remote box.
+        self._solid("Edit my resume, prefer coffee", point=FAR, mode=LocationMode.PREFERRED)
+        resp = self._get(filtered="1", radius="5", remote="1")
+        self.assertContains(resp, "Edit my resume, prefer coffee")
+
+    def test_preferred_beyond_radius_hidden_when_remote_unticked(self):
+        # Untick remote → only nearby in-person; a far preferred ask drops out.
+        self._solid("Edit my resume, prefer coffee", point=FAR, mode=LocationMode.PREFERRED)
+        resp = self._get(filtered="1", radius="5")  # remote unticked
+        self.assertNotContains(resp, "Edit my resume, prefer coffee")
+
+    def test_preferred_within_radius_shown_without_box(self):
+        # A nearby preferred ask still shows via proximity, box or no box.
+        self._solid("Edit my resume nearby", point=NEAR, mode=LocationMode.PREFERRED)
+        resp = self._get(filtered="1", radius="5")  # remote unticked
+        self.assertContains(resp, "Edit my resume nearby")
+
+    def test_required_beyond_radius_hidden_even_with_remote(self):
+        # "Required in-person" is NOT remote-eligible: ticking remote must not surface a far one.
+        self._solid("Move a couch, must be here", point=FAR, mode=LocationMode.REQUIRED)
+        resp = self._get(filtered="1", radius="5", remote="1")
+        self.assertNotContains(resp, "Move a couch, must be here")
+
     def test_max_hours_caps_size(self):
         self._solid("Quick two-hour help", point=NEAR, hours=2)
         self._solid("All-day ten-hour help", point=NEAR, hours=10)
@@ -153,6 +177,21 @@ class FeedNoHomeTests(TestCase):
         self.assertNotContains(resp, "An in-person ask")  # no distance basis → hidden
         self.assertContains(resp, "A remote ask")
         self.assertNotContains(resp, "mi away")  # no distances without a home
+
+    def test_preferred_visible_without_home(self):
+        # Preferred is remote-eligible, so it's useful even with no home; required is not.
+        Solid.objects.create(
+            asker=self.poster, description="Prefer in person but remote ok",
+            location_mode=LocationMode.PREFERRED, location_point=NEAR,
+            location_label="Somewhere", status=SolidStatus.OPEN,
+        )
+        Solid.objects.create(
+            asker=self.poster, description="Must be in person", location_mode=LocationMode.REQUIRED,
+            location_point=FAR, location_label="Somewhere", status=SolidStatus.OPEN,
+        )
+        resp = self._get()
+        self.assertContains(resp, "Prefer in person but remote ok")
+        self.assertNotContains(resp, "Must be in person")
 
 
 class FeedPaginationTests(TestCase):

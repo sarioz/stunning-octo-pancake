@@ -8,7 +8,7 @@
 <p class="sub">Other people's open asks. Your own live under <a href="{% url 'my_solids' %}">My solids</a>.</p>
 
 {% if nudge_home %}
-<p class="banner">📍 <a href="{% url 'edit_profile' %}">Set your home location</a> to see in-person solids near you and filter by distance. Until then you're seeing remote solids only.</p>
+<p class="banner">📍 <a href="{% url 'edit_profile' %}">Set your home location</a> to see in-person solids near you and filter by distance. Until then you're seeing remote and preferred-in-person solids (the ones doable from anywhere).</p>
 {% endif %}
 
 <form method="get" class="card" id="feed-filter" style="margin-top:14px;">
@@ -41,11 +41,11 @@
   {% if not nudge_home %}
   <div class="check" style="margin-top:12px;">
     <input type="checkbox" name="remote" value="1" id="remote"{% if include_remote %} checked{% endif %}>
-    <label for="remote" style="margin:0; font-weight:600;">Include remote solids <span class="muted small">— fulfillable from anywhere, so the distance filter doesn't apply to them</span></label>
+    <label for="remote" style="margin:0; font-weight:600;">Include remote &amp; preferred-in-person solids <span class="muted small">— doable from anywhere, so the distance filter doesn't apply to them</span></label>
   </div>
-  <div class="hint" style="margin-top:8px;">Showing <b>open</b> solids only · in-person solids sorted by proximity. The distance filter limits in-person solids; remote solids show only when the box above is ticked.</div>
+  <div class="hint" style="margin-top:8px;">Showing <b>open</b> solids only · in-person solids sorted by proximity. The distance filter sets how far to look for in-person solids; ticking the box also brings in remote and preferred-in-person solids from anywhere.</div>
   {% else %}
-  <div class="hint" style="margin-top:8px;">Showing <b>remote</b> open solids only · filter by size. Set a home location to see in-person solids too.</div>
+  <div class="hint" style="margin-top:8px;">Showing <b>remote</b> and <b>preferred-in-person</b> open solids · filter by size. Set a home location to see required-in-person solids too.</div>
   {% endif %}
 </form>
 

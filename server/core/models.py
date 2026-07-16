@@ -116,9 +116,11 @@ class SolidStatus(models.TextChoices):
 
 
 class LocationMode(models.TextChoices):
-    REMOTE = "remote", "Remote"
-    PREFERRED = "preferred", "Preferred"
-    REQUIRED = "required", "Required"
+    # Order = the dropdown order (most in-person → least). "Preferred in-person" means remote
+    # is acceptable too, so the feed treats preferred as remote-eligible (see core.views.feed).
+    REQUIRED = "required", "Required in-person"
+    PREFERRED = "preferred", "Preferred in-person"
+    REMOTE = "remote", "Remote only"
 
 
 class WithdrawnReason(models.TextChoices):

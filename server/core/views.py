@@ -239,16 +239,18 @@ def feed(request):
     if max_hours is not None:
         base = base.filter(size_hours__lte=max_hours)
 
+    # Remote-eligible = can be done without being there: pure remote OR "preferred in-person"
+    # (where in-person is preferred but remote is acceptable). Only `required` is in-person-only.
+    remote_eligible = [LocationMode.REMOTE, LocationMode.PREFERRED]
     if home is None:
-        # No home_point → can't rank or filter in-person asks by distance, so those
-        # aren't useful to show. Surface only remote (location-independent) asks and
-        # nudge them to set a home.
-        solids = base.filter(location_mode=LocationMode.REMOTE).order_by("-created_at", "-id")
+        # No home_point → can't rank or filter in-person asks by distance. Surface the
+        # remote-eligible asks (doable from anywhere) and nudge them to set a home.
+        solids = base.filter(location_mode__in=remote_eligible).order_by("-created_at", "-id")
     else:
         base = base.annotate(distance=GeoDistance("location_point", home))
         loc_q = Q()
         if include_remote:
-            loc_q |= Q(location_mode=LocationMode.REMOTE)
+            loc_q |= Q(location_mode__in=remote_eligible)
         if radius_mi is not None:
             loc_q |= Q(
                 location_point__isnull=False,
