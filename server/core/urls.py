@@ -51,4 +51,9 @@ urlpatterns = [
         views.post_message,
         name="post_message",
     ),
+    path(
+        "conversations/<uuid:conversation_id>/share-location/",
+        views.share_location,
+        name="share_location",
+    ),
 ]

@@ -74,8 +74,8 @@
   {% endif %}
 
   <h2>Bids</h2>
-  {% if solid.status == 'open' and solid.location_precise_note %}
-    <p class="muted small">📍 Choosing a bidder reveals the exact start location to them.</p>
+  {% if solid.status == 'open' and solid.location_mode != 'remote' %}
+    <p class="muted small">📍 Only you can see the exact start location. After you choose someone, you share it with them in the conversation — when you're ready.</p>
   {% endif %}
   {% if solid.chosen_bid and solid.status == 'in_progress' %}
     <p class="banner">Chosen: <strong>{{ solid.chosen_bid.bidder.name }}</strong> {% include "_deactivated_tag.html" with person=solid.chosen_bid.bidder %}. This solid is in progress.</p>

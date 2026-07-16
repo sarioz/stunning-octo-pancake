@@ -12,6 +12,19 @@
   {% if other.is_active %}<p class="small" style="margin:0;"><a class="muted" href="{% url 'report_user' other.id %}">🚩 Report {{ other.name }}</a></p>{% endif %}
 </div>
 
+{% if is_asker and share_location_text %}
+<div class="card loc-share-card">
+  <p class="small" style="margin:0 0 4px; font-weight:600;">📍 Start location — only you can see this</p>
+  <p class="muted small" style="margin:0 0 8px;">{{ other.name }} can't see your exact spot yet. Copy it below, or send it to the conversation when you're ready.</p>
+  <div class="loc-share">{{ share_location_text }}</div>
+  {% if writable %}
+  <form method="post" action="{% url 'share_location' convo.id %}" style="margin-top:10px;">{% csrf_token %}
+    <button class="btn" type="submit">Send start location to the conversation</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
 <div class="thread" id="thread"
      data-feed-url="{% url 'messages_feed' convo.id %}"
      data-cursor="{{ cursor }}">

@@ -117,7 +117,7 @@ Runs the data-model proximity+size query against `open`, non-expired solids (`ex
 Body: `description`, optional `size_hours`, `location_mode` (`remote`|`preferred`|`required`), place fields when not remote (server sets `location_point`/`location_label`/`location_granularity`), optional `location_precise_note`, and `expires_at` (defaults via `const_solid_default_expiry`, overridable). The location is the favor's **starting point** (where the helper begins — a ride's pickup, not its destination), which is what proximity search matches on; a destination goes in `description`. Enforces the data-model `loc_shape` rule. Owner = caller. Starts `open`.
 
 ### `GET /solids/{id}` → `200`
-Full detail. **Privacy-aware:** `location_precise_note` and raw coordinates are included only for the asker, or the chosen helper once the solid is `in_progress`; everyone else gets `location_label` (+ `distance_m` if applicable).
+Full detail. **Privacy-aware:** `location_precise_note` and raw coordinates are included **only for the asker** — choosing a bid no longer auto-reveals the exact spot. The asker reveals it to the chosen helper on their own terms, by posting it into the conversation (`POST /conversations/{id}/share-location`). Everyone else (including the chosen helper, until it's shared) gets only `location_label` (+ `distance_m` if applicable).
 
 ### `PATCH /solids/{id}` → `200`
 Asker-only. Edit `description`/`size_hours`/location/`expires_at` while `open` (`403` if not owner; `409` if not `open`).
@@ -173,6 +173,9 @@ Participant-only. Body: `body` (non-empty). Allowed only while `writable`; posti
 
 ### `POST /conversations/{id}/read` → `204`
 Advances the caller's `asker_last_read_at`/`helper_last_read_at` to now (clears unread).
+
+### `POST /conversations/{id}/share-location` → `200` — asker reveals the exact start point
+**Asker-only** (`403` otherwise). Posts the solid's exact start location — coarse label + precise note (if any) + an OpenStreetMap link to the coordinates — into the thread as a normal message, so the chosen helper finally sees the precise spot, on the asker's terms. No-op with a message if the solid is remote/point-less; blocked when the thread is read-only. The asker also gets a copy-pasteable panel of this text in the conversation UI (rendered only for them).
 
 ---
 

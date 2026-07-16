@@ -1,3 +1,4 @@
+from django.contrib.gis.geos import Point
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -144,3 +145,77 @@ class MessagingFlowTests(TestCase):
         )
         self.assertEqual(resp.status_code, 409)
         self.assertEqual(convo.messages.count(), 0)
+
+
+class ShareLocationTests(TestCase):
+    """The asker's deliberate reveal: sharing the exact start location into the thread.
+    Asker-only; the chosen helper no longer sees the precise spot until it's shared."""
+
+    def setUp(self):
+        self.asker = make_user("asker@example.com", "Ada Asker")
+        self.helper = make_user("helper@example.com", "Hal Helper")
+        self.solid = Solid.objects.create(
+            asker=self.asker, description="Move a couch",
+            location_mode="required", location_label="Glendale, California",
+            location_point=Point(-118.25, 34.14, srid=4326),
+            location_precise_note="Ring buzzer 4B",
+        )
+        self.bid = Bid.objects.create(solid=self.solid, bidder=self.helper)
+
+    def login(self, user):
+        self.assertTrue(self.client.login(email=user.email, password="pw-" + user.email))
+
+    def choose(self):
+        self.login(self.asker)  # leaves the asker logged in
+        self.client.post(reverse("choose_bid", args=[self.bid.id]))
+        return Conversation.objects.get(bid=self.bid)
+
+    def test_asker_sees_share_panel(self):
+        convo = self.choose()
+        resp = self.client.get(reverse("conversation", args=[convo.id]))
+        self.assertContains(resp, "only you can see this")
+        self.assertContains(resp, "Ring buzzer 4B")
+        self.assertContains(resp, reverse("share_location", args=[convo.id]))
+
+    def test_helper_does_not_see_share_panel(self):
+        convo = self.choose()
+        self.client.logout(); self.login(self.helper)
+        resp = self.client.get(reverse("conversation", args=[convo.id]))
+        self.assertNotContains(resp, "only you can see this")
+        self.assertNotContains(resp, "Ring buzzer 4B")
+
+    def test_asker_shares_location_into_thread(self):
+        convo = self.choose()
+        self.client.post(reverse("share_location", args=[convo.id]))
+        convo.refresh_from_db()
+        self.assertEqual(convo.messages.count(), 1)
+        msg = convo.messages.first()
+        self.assertEqual(msg.sender_id, self.asker.id)
+        self.assertIn("Start location", msg.body)
+        self.assertIn("Glendale, California", msg.body)
+        self.assertIn("Ring buzzer 4B", msg.body)
+        self.assertIn("openstreetmap.org", msg.body)
+        self.assertIsNotNone(convo.last_message_at)
+        # The helper now sees the exact location in the thread.
+        self.client.logout(); self.login(self.helper)
+        resp = self.client.get(reverse("conversation", args=[convo.id]))
+        self.assertContains(resp, "Ring buzzer 4B")
+
+    def test_helper_cannot_share(self):
+        convo = self.choose()
+        self.client.logout(); self.login(self.helper)
+        resp = self.client.post(reverse("share_location", args=[convo.id]))
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(convo.messages.count(), 0)
+
+    def test_remote_solid_has_nothing_to_share(self):
+        self.solid.location_mode = "remote"
+        self.solid.location_point = None
+        self.solid.location_precise_note = None
+        self.solid.save()
+        convo = self.choose()
+        resp = self.client.get(reverse("conversation", args=[convo.id]))
+        self.assertNotContains(resp, "only you can see this")
+        self.client.post(reverse("share_location", args=[convo.id]))
+        convo.refresh_from_db()
+        self.assertEqual(convo.messages.count(), 0)  # nothing posted

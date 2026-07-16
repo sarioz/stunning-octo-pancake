@@ -554,14 +554,13 @@ def solid_detail(request, solid_id):
     # A walled asker's solid is hidden from you (and vice versa) — 404, don't confirm it.
     if not is_asker and solid.asker_id in _walled_user_ids(request.user):
         raise Http404
-    # The precise address is private: only the asker and the chosen helper see it.
-    is_chosen_helper = bool(
-        solid.chosen_bid_id and solid.chosen_bid.bidder_id == request.user.id
-    )
+    # The precise start location is the asker's to reveal: it's shown only to the asker,
+    # who shares it with the chosen helper in the conversation when they're comfortable
+    # (see share_location). Choosing a bid no longer auto-reveals the exact spot.
     context = {
         "solid": solid,
         "is_asker": is_asker,
-        "can_see_precise": is_asker or is_chosen_helper,
+        "can_see_precise": is_asker,
     }
     if is_asker:
         # Chosen bid first (it's what the asker cares about), then the rest newest-first.
@@ -960,6 +959,21 @@ def _read_field(convo, user):
     return "asker_last_read_at" if user.id == convo.asker_id else "helper_last_read_at"
 
 
+def _precise_location_message(solid):
+    """The asker-shareable exact start location as plain text, or None if there's nothing
+    precise to share (a remote solid, or no point set). Carries the coarse label for
+    context, the asker's precise note if any, and an OpenStreetMap link to the exact point
+    (the point is stored as coordinates — no street-address text is kept)."""
+    if solid.location_mode == LocationMode.REMOTE or solid.location_point is None:
+        return None
+    lat, lon = solid.location_point.y, solid.location_point.x
+    lines = [f"📍 Start location: {solid.location_label}"]
+    if solid.location_precise_note:
+        lines.append(solid.location_precise_note)
+    lines.append(f"Map: https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=18/{lat}/{lon}")
+    return "\n".join(lines)
+
+
 def _serialize_message(message, user):
     return {
         "id": str(message.id),
@@ -986,6 +1000,9 @@ def conversation_detail(request, conversation_id):
     )
 
     cursor = thread_messages[-1].created_at.isoformat() if thread_messages else ""
+    is_asker = request.user.id == convo.asker_id
+    # Only the asker gets the copy/share affordance for their own precise start location.
+    share_location_text = _precise_location_message(convo.solid) if is_asker else None
     return render(
         request,
         "conversation.html",
@@ -995,6 +1012,8 @@ def conversation_detail(request, conversation_id):
             "thread_messages": thread_messages,
             "writable": convo.is_writable(),
             "cursor": cursor,
+            "is_asker": is_asker,
+            "share_location_text": share_location_text,
         },
     )
 
@@ -1059,6 +1078,34 @@ def post_message(request, conversation_id):
         )
     if wants_json:
         return JsonResponse({"message": _serialize_message(message, request.user)})
+    return redirect("conversation", conversation_id=convo.id)
+
+
+@login_required
+@require_POST
+def share_location(request, conversation_id):
+    """The asker posts their solid's exact start location into the thread — the deliberate
+    reveal to the chosen helper, on the asker's terms. Asker-only; the helper never has this
+    affordance (and doesn't see the precise spot until this message arrives)."""
+    convo = get_object_or_404(Conversation.objects.select_related("solid"), pk=conversation_id)
+    if request.user.id != convo.asker_id:
+        return HttpResponseForbidden("Only the asker can share the start location.")
+    if not convo.is_writable():
+        messages.error(request, "This conversation is read-only.")
+        return redirect("conversation", conversation_id=convo.id)
+
+    body = _precise_location_message(convo.solid)
+    if body is None:
+        messages.error(request, "This solid has no start location to share.")
+        return redirect("conversation", conversation_id=convo.id)
+
+    now = timezone.now()
+    with transaction.atomic():
+        Message.objects.create(conversation=convo, sender=request.user, body=body)
+        Conversation.objects.filter(pk=convo.id).update(
+            last_message_at=now, asker_last_read_at=now
+        )
+    messages.success(request, "Start location shared in the conversation.")
     return redirect("conversation", conversation_id=convo.id)
 
 

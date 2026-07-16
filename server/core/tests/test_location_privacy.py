@@ -49,10 +49,13 @@ class PreciseLocationVisibilityTests(TestCase):
         resp = self._detail(self.helper)  # bid still pending
         self.assertNotContains(resp, PRECISE)
 
-    def test_chosen_helper_sees_precise(self):
+    def test_chosen_helper_does_not_see_precise(self):
+        # Choosing a bid no longer auto-reveals the exact spot — the asker shares it in chat.
         self._choose()
-        self.assertContains(self._detail(self.helper), PRECISE)
+        resp = self._detail(self.helper)
+        self.assertNotContains(resp, PRECISE)
+        self.assertContains(resp, "Manhattan")  # still sees the coarse label
 
-    def test_choose_notice_shown_to_asker_while_open(self):
+    def test_precise_notice_shown_to_asker_while_open(self):
         resp = self._detail(self.asker)
-        self.assertContains(resp, "reveals the exact start location")
+        self.assertContains(resp, "Only you can see the exact start location")
