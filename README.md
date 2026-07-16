@@ -8,11 +8,20 @@ See `high_level_spec.txt` for the product spec and `design/` for the data model 
 ## Run it with Docker (portable)
 
 ```bash
-cp .env.example .env      # then edit .env — set DJANGO_SECRET_KEY and POSTGRES_PASSWORD
+cp .env.example .env
 docker compose up --build
 ```
 
-The app comes up at **http://localhost:8001** (port kept clear of the dev server's 8000).
+Before the first `up`, edit `.env` and set three things:
+
+- `DJANGO_SECRET_KEY` — generate one: `python -c "import secrets; print(secrets.token_urlsafe(50))"`
+- `POSTGRES_PASSWORD` — any value
+- **A geocoder** — `web` refuses to boot without one (see the Geocoding note below): either set a
+  real `LOCATIONIQ_API_KEY`, or set `GEOCODER_ALLOW_STUB=1` to run on the recorded stub.
+
+The app comes up at **http://localhost:8001** (port kept clear of the dev server's 8000). If you
+hit `permission denied ... docker.sock`, prefix the `docker` commands with `sudo` or add yourself
+to the `docker` group.
 
 The stack is four services:
 
@@ -33,6 +42,37 @@ docker compose exec web python manage.py createsuperuser
 ```
 
 Then sign in at `http://localhost:8001/admin/`.
+
+### Exercise it
+
+- In the browser at http://localhost:8001: sign up (enter a home area to exercise live
+  geocoding), post a solid, open the feed, then from a second account place a bid; as the asker,
+  choose it. Watch the **🔔 notifications** badge update, open the Messages thread, and try the
+  moderation tools at `/admin/`.
+- Watch the scheduler fire the periodic jobs: `docker compose logs -f scheduler`
+  (supercronic runs `expire_solids` every 15 min, `sweep_sessions` hourly).
+
+### Prove the key behaviors
+
+```bash
+# Redis down degrades to a cache miss, not a 500:
+docker compose stop redis          # then use place-search in the UI — still works
+docker compose start redis
+
+# The boot gate refuses a broken geocoder config:
+#   set LOCATIONIQ_API_KEY= (empty) and GEOCODER_ALLOW_STUB=0 in .env, then:
+docker compose up web              # web migrates, then Exits (1) with a clear CommandError
+
+# Run the test suite inside the container:
+docker compose exec web python manage.py test
+```
+
+### Tear down
+
+```bash
+docker compose down                # stop; keeps the pgdata volume (data persists)
+docker compose down -v             # also wipe the database volume for a clean slate
+```
 
 ### Notes
 
