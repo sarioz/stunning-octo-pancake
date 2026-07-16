@@ -142,27 +142,39 @@ _GRANULARITY_BY_TYPE = {
 }
 
 
-def _coarse_label(address, granularity, place_name):
-    """The PUBLIC label: a neighborhood-level name plus its borough/city for
-    context (e.g. "Midtown South, Manhattan"). Coarse enough to hide a doorstep,
-    but never coarser than the neighborhood — "Manhattan" alone isn't useful.
+def _region_anchor(address):
+    """A state (US) or country (elsewhere) to anchor a label so a bare municipality name
+    isn't ambiguous (which "Glendale"?). Strictly coarser than anything already in the
+    label, so it disambiguates without ever revealing more precision."""
+    if (address.get("country_code") or "").lower() == "us":
+        return address.get("state")
+    return address.get("country") or address.get("state")
 
-    The neighborhood name comes from the `neighbourhood` field for a street address
-    (whose own name is the building), or from the pick's own name for an area that
-    is itself a neighborhood. A locality pick just shows its municipality."""
+
+def _coarse_label(address, granularity, place_name):
+    """The PUBLIC label: a neighborhood-level name, its borough/city for context, and a
+    state/country anchor (e.g. "Midtown East, Manhattan, New York" / "Glendale, California").
+    Coarse enough to hide a doorstep, never finer than the neighborhood; the region anchor
+    only makes it coarser. Components are de-duplicated, so we never emit "New York, New York".
+
+    The neighborhood name comes from the `neighbourhood` field for a street address (whose own
+    name is the building), or from the pick's own name for an area that is itself a
+    neighborhood. A locality pick shows its municipality; both then gain the region anchor."""
     if granularity == str(PlaceGranularity.NEIGHBORHOOD):
-        context_chain = ("suburb", "city", "town", "village", "county", "state")
+        context_chain = ("suburb", "city", "town", "village", "county")
     else:  # locality
-        context_chain = ("city", "town", "village", "county", "state")
+        context_chain = ("city", "town", "village", "county")
     context = next((address[k] for k in context_chain if address.get(k)), None)
     local = address.get("neighbourhood")
     if not local and granularity == str(PlaceGranularity.NEIGHBORHOOD) and not address.get(
         "house_number"
     ):
         local = place_name  # the pick is itself a neighborhood — keep its name
-    if local and context and local != context:
-        return f"{local}, {context}"
-    return local or context or place_name
+    parts = []
+    for part in (local, context, _region_anchor(address)):
+        if part and part.casefold() not in {p.casefold() for p in parts}:
+            parts.append(part)
+    return ", ".join(parts) or place_name
 
 
 def _to_candidate(item):

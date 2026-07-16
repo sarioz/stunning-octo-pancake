@@ -74,7 +74,7 @@ class CoarseLabelTests(TestCase):
             "address": {"name": "Midtown East", "suburb": "Manhattan",
                         "city": "New York", "state": "New York"},
         }
-        self.assertEqual(self._label(rec), "Midtown East, Manhattan")
+        self.assertEqual(self._label(rec), "Midtown East, Manhattan, New York")
 
     def test_address_pairs_neighbourhood_with_borough(self):
         # A street address keeps its neighborhood for usefulness, borough for context.
@@ -86,7 +86,7 @@ class CoarseLabelTests(TestCase):
                         "neighbourhood": "Midtown South", "suburb": "Manhattan",
                         "city": "New York", "state": "New York"},
         }
-        self.assertEqual(self._label(rec), "Midtown South, Manhattan")
+        self.assertEqual(self._label(rec), "Midtown South, Manhattan, New York")
 
     def test_suburban_town_shows_its_own_municipality(self):
         rec = {
@@ -96,7 +96,7 @@ class CoarseLabelTests(TestCase):
             "address": {"name": "Village of Scarsdale", "city": "Scarsdale",
                         "county": "Westchester County", "state": "New York"},
         }
-        self.assertEqual(self._label(rec), "Scarsdale")
+        self.assertEqual(self._label(rec), "Scarsdale, New York")
 
     def test_rural_village_shows_its_town(self):
         rec = {
@@ -106,7 +106,7 @@ class CoarseLabelTests(TestCase):
             "address": {"name": "Town of Andes", "city": "Andes",
                         "county": "Delaware County", "state": "New York"},
         }
-        self.assertEqual(self._label(rec), "Andes")
+        self.assertEqual(self._label(rec), "Andes, New York")
 
     def test_rural_hamlet_context_falls_back_to_county(self):
         # Sparse rural area (no suburb/city/town/village): context falls back to county.
@@ -116,7 +116,40 @@ class CoarseLabelTests(TestCase):
             "display_place": "Wolf Hollow",
             "address": {"name": "Wolf Hollow", "county": "Essex County", "state": "New York"},
         }
-        self.assertEqual(self._label(rec), "Wolf Hollow, Essex County")
+        self.assertEqual(self._label(rec), "Wolf Hollow, Essex County, New York")
+
+    def test_bare_municipality_gains_its_state(self):
+        # The reported bug: "Glendale" alone is ambiguous — anchor it to its state.
+        rec = {
+            "type": "city", "lat": "34.14", "lon": "-118.25",
+            "display_name": "Glendale, Los Angeles County, California, USA",
+            "display_place": "Glendale",
+            "address": {"name": "Glendale", "city": "Glendale",
+                        "county": "Los Angeles County", "state": "California",
+                        "country_code": "us"},
+        }
+        self.assertEqual(self._label(rec), "Glendale, California")
+
+    def test_duplicate_city_and_state_are_deduped(self):
+        # New York City: city and state share a name — don't emit "New York, New York".
+        rec = {
+            "type": "city", "lat": "40.71", "lon": "-74.0",
+            "display_name": "New York, New York, USA", "display_place": "New York",
+            "address": {"city": "New York", "state": "New York", "country_code": "us"},
+        }
+        self.assertEqual(self._label(rec), "New York")
+
+    def test_non_us_anchors_on_country(self):
+        # Outside the US the anchor is the country, not the state/region.
+        rec = {
+            "type": "suburb", "lat": "51.52", "lon": "-0.07",
+            "display_name": "Shoreditch, London, England, United Kingdom",
+            "display_place": "Shoreditch",
+            "address": {"neighbourhood": "Shoreditch", "city": "London",
+                        "state": "England", "country": "United Kingdom",
+                        "country_code": "gb"},
+        }
+        self.assertEqual(self._label(rec), "Shoreditch, London, United Kingdom")
 
     def test_falls_back_to_place_name_when_address_empty(self):
         rec = {"type": "city", "lat": "1", "lon": "2",
@@ -150,8 +183,8 @@ class ProviderSelectionTests(TestCase):
         results = search_places("5th Avenue", include_addresses=True)
         addr = [r for r in results if "365, 5th Avenue" in r.display_name]
         self.assertTrue(addr)
-        # Public label hides the street but keeps the useful neighborhood + borough.
-        self.assertEqual(addr[0].coarse_label, "Midtown South, Manhattan")
+        # Public label hides the street but keeps the useful neighborhood + borough + state.
+        self.assertEqual(addr[0].coarse_label, "Midtown South, Manhattan, New York")
 
     def test_region_results_are_excluded(self):
         # A pickable area must be finer than a state: region-level results drop out.
@@ -189,7 +222,7 @@ class PlacesSearchViewTests(TestCase):
         )
         self.assertIn("Flushing", places[0]["display_name"])
         self.assertEqual(places[0]["place_name"], "Flushing")
-        self.assertEqual(places[0]["coarse_label"], "Flushing, Queens")  # neighborhood + borough
+        self.assertEqual(places[0]["coarse_label"], "Flushing, Queens, New York")  # + state anchor
 
     def test_short_query_skips_geocoder(self):
         self.login()
