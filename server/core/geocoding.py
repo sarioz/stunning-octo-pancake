@@ -41,6 +41,13 @@ GEOCODE_CACHE_SECONDS = 60 * 60
 GEOCODER_DAILY_BUDGET = 4000
 GEOCODER_WINDOW_HOURS = 26
 
+# Boot gate: geocoding is load-bearing (home address at signup, any non-remote solid), so a
+# server that can't reach the geocoder is booting broken. At startup we make a few real calls,
+# spaced out, and refuse to boot if none succeed — a negligible slice of the daily budget.
+GEOCODER_BOOT_CHECK_ATTEMPTS = 3
+GEOCODER_BOOT_CHECK_SPACING_SECONDS = 2
+GEOCODER_BOOT_CHECK_QUERY = "New York"
+
 
 class GeocodingError(Exception):
     """The provider was unreachable or returned an unusable response."""
@@ -340,3 +347,45 @@ def search_places(q, include_addresses=False):
     ``include_addresses`` allows street-level results (a solid's precise start)."""
     candidates = get_provider().search(q, include_addresses=include_addresses)
     return [c for c in candidates if c.granularity != _REGION]
+
+
+def boot_check_geocoder(allow_stub, sleep=time.sleep):
+    """Verify a live geocoder call can actually be made, for the startup gate. Returns
+    ``(ok: bool, message: str)``; the caller turns a False into a non-zero exit so the
+    server refuses to boot.
+
+    - No key (stub provider): pass only if ``allow_stub`` (dev, or an explicit opt-in);
+      otherwise fail — running real traffic on the recorded fixtures is a broken prod.
+    - Real provider: try up to ``GEOCODER_BOOT_CHECK_ATTEMPTS`` live calls,
+      ``GEOCODER_BOOT_CHECK_SPACING_SECONDS`` apart, and pass on the first that returns
+      results. A spent daily budget passes (the key is valid — don't crash-loop until the
+      window frees); auth/network failures and empty results fail after all retries.
+    """
+    provider = get_provider()
+    if isinstance(provider, StubProvider):
+        if allow_stub:
+            return True, "geocoder: running on the recorded stub (no live geocoding)"
+        return (
+            False,
+            "LOCATIONIQ_API_KEY is not set. Geocoding is required for signup home "
+            "addresses and non-remote solids; set a real key, or set GEOCODER_ALLOW_STUB=1 "
+            "to run on the limited recorded stub.",
+        )
+
+    last = ""
+    for attempt in range(1, GEOCODER_BOOT_CHECK_ATTEMPTS + 1):
+        try:
+            results = provider.search(GEOCODER_BOOT_CHECK_QUERY)
+            if results:
+                return True, f"geocoder: live call OK ({len(results)} results)"
+            last = "provider returned no results for a known-good query"
+        except QuotaExceeded:
+            return True, "geocoder: key valid but daily budget spent — booting anyway"
+        except GeocodingError as exc:  # also covers RateLimited (a subclass)
+            last = str(exc) or exc.__class__.__name__
+        if attempt < GEOCODER_BOOT_CHECK_ATTEMPTS:
+            sleep(GEOCODER_BOOT_CHECK_SPACING_SECONDS)
+    return (
+        False,
+        f"geocoder unreachable after {GEOCODER_BOOT_CHECK_ATTEMPTS} attempts: {last}",
+    )

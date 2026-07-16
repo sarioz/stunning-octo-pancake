@@ -36,9 +36,11 @@ Then sign in at `http://localhost:8001/admin/`.
 
 ### Notes
 
-- **Geocoding is optional to *run*, required for place-search.** Without a `LOCATIONIQ_API_KEY`
-  the app boots and remote-solid flows work, but place-search only resolves a handful of recorded
-  NY-area queries (a test fixture). Set a real LocationIQ key in `.env` for working location search.
+- **Geocoding is required to boot.** Signup home addresses and any non-remote solid depend on it,
+  so `web` runs `manage.py check_geocoder` at startup and **refuses to boot if it can't make a live
+  geocoder call** (it tries a few times, seconds apart — a negligible slice of the daily budget).
+  Set a real `LOCATIONIQ_API_KEY` in `.env`. To run the limited recorded stub instead (demo only —
+  resolves ~8 NY-area fixtures), set `GEOCODER_ALLOW_STUB=1`.
 - **Scaling:** raise gunicorn `-w`/add `web` replicas freely — the Redis cache is already shared,
   and sessions live in Postgres.
 - **Secrets:** `.env` is git-ignored; never commit it. For a hardened production deploy, use

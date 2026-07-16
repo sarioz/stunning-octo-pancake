@@ -20,6 +20,10 @@ echo "Postgres is up."
 if [ "${ROLE:-web}" = "web" ]; then
     echo "Applying migrations..."
     python manage.py migrate --noinput
+    # Refuse to boot if the geocoder can't actually be reached — geocoding is required for
+    # signup home addresses and non-remote solids. Exits non-zero here (set -e) on failure.
+    echo "Verifying geocoder reachability..."
+    python manage.py check_geocoder
 fi
 
 exec "$@"

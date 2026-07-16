@@ -132,6 +132,10 @@ LOGOUT_REDIRECT_URL = "landing"
 # Geocoding (see core/geocoding.py). With a key, the LocationIQ provider is used;
 # without one, a stub of recorded responses backs keyless dev + the test suite.
 LOCATIONIQ_API_KEY = os.environ.get("LOCATIONIQ_API_KEY", "")
+# The boot gate (manage.py check_geocoder, run from the container entrypoint) refuses to
+# start without a *working* geocoder. Dev (DEBUG) tolerates the keyless stub; in production
+# set GEOCODER_ALLOW_STUB=1 to deliberately run on the stub instead of a real key.
+GEOCODER_ALLOW_STUB = os.environ.get("GEOCODER_ALLOW_STUB", "0") == "1"
 
 # Session policy (see core/sessions.py + core/session_policy.py + core/middleware.py).
 # Custom engine: key stored hashed, per-user revoke, absolute cap, remember-me.
