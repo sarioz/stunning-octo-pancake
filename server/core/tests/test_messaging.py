@@ -196,10 +196,11 @@ class ShareLocationTests(TestCase):
         self.assertIn("Ring buzzer 4B", msg.body)
         self.assertIn("openstreetmap.org", msg.body)
         self.assertIsNotNone(convo.last_message_at)
-        # The helper now sees the exact location in the thread.
+        # The helper now sees the exact location in the thread, with a clickable map link.
         self.client.logout(); self.login(self.helper)
         resp = self.client.get(reverse("conversation", args=[convo.id]))
         self.assertContains(resp, "Ring buzzer 4B")
+        self.assertContains(resp, 'href="https://www.openstreetmap.org')
 
     def test_helper_cannot_share(self):
         convo = self.choose()

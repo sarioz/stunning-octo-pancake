@@ -192,6 +192,10 @@ textarea { min-height: 90px; resize: vertical; }
 .msg.them { background: var(--grey-soft); align-self: flex-start; border-bottom-left-radius: 4px; }
 .msg.me   { background: var(--accent); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
 .msg .who { font-size: 11px; opacity: .7; margin-bottom: 2px; }
+/* Links inside a bubble (e.g. a shared map link): inherit the bubble's text color so they're
+   readable on both the orange (me) and grey (them) backgrounds, and always underline so they
+   read as links (global links are un-underlined). */
+.msg a { color: inherit; text-decoration: underline; }
 
 /* Asker-only "share your start location" panel in a conversation */
 .loc-share-card { margin-top: 14px; border-left: 3px solid var(--blue); background: var(--blue-soft); }

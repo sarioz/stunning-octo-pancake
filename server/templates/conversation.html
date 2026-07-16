@@ -31,7 +31,7 @@
 {% for m in thread_messages %}
 <div class="msg {% if m.sender_id == request.user.id %}me{% else %}them{% endif %}" data-id="{{ m.id }}">
   <div class="who">{{ m.sender.name }} · {{ m.created_at|date:"M j, H:i" }}</div>
-  <div>{{ m.body }}</div>
+  <div>{{ m.body|urlize }}</div>
   {% if m.sender_id != request.user.id %}<a class="report-msg muted small" href="{% url 'report_message' m.id %}">🚩 Report</a>{% endif %}
 </div>
 {% endfor %}
