@@ -46,7 +46,7 @@ The data model splits private (matching/safety) from public (display) fields. Th
 
 | Field | Owner sees | Public / others see | Chosen helper sees |
 |-------|:---------:|:-------------------:|:------------------:|
-| `users.email`, `birth_year` | ✅ | ❌ | ❌ |
+| `users.username`, `email`, `birth_year` | ✅ | ❌ | ❌ |
 | `users.home_point`, `home_place_name`, `home_granularity` | ✅ | ❌ | ❌ |
 | `users.home_label` (coarse) | ✅ | ✅ | ✅ |
 | `solids.location_point` (start coords) | ✅ | ❌ (only a computed distance\*) | ❌ |
@@ -66,12 +66,12 @@ Endpoints marked **🔒 step-up** require the password to be re-proven even with
 ## Auth & session
 
 ### `POST /auth/signup` → `201`
-Body: `name`, `email`, `password`, `date_of_birth`, `agree_18` (must be true), `agree_no_money` (must be true); optional `linkedin_url`, `home` (place → `home_point`/`home_place_name`/`home_granularity`, server derives `home_label`).
-Rules: reject if `date_of_birth` implies age < 18 (`400`); **the exact date is then discarded — only `birth_year` + `adult_verified_at` are persisted** (see data model). Both agreements required; unique `email` (`409`). Creates the user, sends verification email, opens a session (sets `sid`).
+Body: `name`, `username`, `password`, `date_of_birth`, `agree_18` (must be true), `agree_no_money` (must be true); optional `linkedin_url`, `home` (place → `home_point`/`home_place_name`/`home_granularity`, server derives `home_label`).
+Rules: reject if `date_of_birth` implies age < 18 (`400`); **the exact date is then discarded — only `birth_year` + `adult_verified_at` are persisted** (see data model). Both agreements required. `username` must be lowercase letters and digits only (never an `@`), within `USERNAME_MIN_LENGTH`..`USERNAME_MAX_LENGTH`, and unique (`409` if taken); it is private and immutable. **No email is collected at signup** — it can be added later, optionally (flow deferred; see below). Creates the user and opens a session (sets `sid`).
 *Planned (invite-only launch):* signup will additionally require a valid `invite_code` — see Deferred → Invites.
 
 ### `POST /auth/login` → `200`
-Body: `email`, `password`, `remember_me` (bool → `sessions.persistent`).
+Body: `username` (matched case-insensitively — stored usernames are lowercase), `password`, `remember_me` (bool → `sessions.persistent`).
 Rules: verify hash; on success create a session (id rotated fresh — no fixation), set `sid`; `expires_at = now() + const_session_idle_remember()|_default()`, `absolute_expires_at` from the column default. Invalid credentials → `401` (generic message).
 
 ### `POST /auth/logout` → `204`
@@ -84,14 +84,14 @@ Deletes all of the user's sessions (`WHERE user_id = me`).
 Body: `password`. Marks the current session step-up-verified for a short window; gate for 🔒 endpoints.
 
 ### `GET /me` → `200`
-The authenticated user's **full** record (private view): profile + `email`/`birth_year`/home fields + history stats. `401` if unauthenticated.
+The authenticated user's **full** record (private view): profile + `username`/`email` (if any)/`birth_year`/home fields + history stats. `401` if unauthenticated.
 
 ---
 
 ## Users & profile
 
 ### `GET /users/{id}` → `200`
-**Public** profile only: `name`, `home_label`, `linkedin_url`, and history stats (completed count/hours, resolved-as-asker count/hours, live open/in_progress counts — from the data-model derived queries). Never `email`/`birth_year`/precise location. Deactivated users → `404`.
+**Public** profile only: `name`, `home_label`, `linkedin_url`, and history stats (completed count/hours, resolved-as-asker count/hours, live open/in_progress counts — from the data-model derived queries). Never `username`/`email`/`birth_year`/precise location — the username is a private sign-in handle; others identify a member by name + location. Deactivated users → `404`.
 
 ### `PATCH /me` → `200`
 Update `name`, `linkedin_url`, and/or `home` (send a place; server re-derives `home_label`, stores private point). Partial.
@@ -99,7 +99,9 @@ Update `name`, `linkedin_url`, and/or `home` (send a place; server re-derives `h
 ### `PATCH /me/password` → `200` · 🔒 step-up
 Body: `old_password`, `new_password`. Verifies the old password, validates the new one, and **revokes the user's other sessions** while keeping the current one. *Implemented:* changing the password rotates Django's session-auth hash, which invalidates every other session on its next request; `update_session_auth_hash` re-primes the current session.
 
-*Email is immutable.* There is no change-email endpoint: `email` is the login identifier and is fixed at signup. (A support/admin path could change it out of band, but users cannot.)
+*Username is immutable.* There is no change-username endpoint: `username` is the login identifier, fixed at signup. (A support/admin path could change it out of band, but users cannot.)
+
+*Email is optional and added later.* Signup collects no email. A later flow (deferred — not built) lets a user add one: unique among accounts that have one, compared case-insensitively. Until a user adds an email there is **no self-service password reset** — a forgotten password needs an admin reset.
 
 ### `DELETE /me` → `204` · 🔒 step-up — **deactivate (terminal)**
 Soft-delete: set `deactivated_at` + `is_active=false`, revoke all sessions. Terminal — `is_active=false` blocks re-login, so there is no self-service reactivation (support/admin only). **Cascade:** the user's own `open`/`in_progress` asks are withdrawn (bids → `ask_withdrawn`, conversations archived) and their non-terminal bids (`pending`/`chosen`) are retracted (a `chosen` bid drops the other party's solid back to `open`), so nothing live dangles. Resolved solids and terminal bids are untouched, so hours they contributed still count toward the *other* party's history (per data-model decision). The user drops from feed/search and their public profile `404`s, but they remain visible (name shown un-linked, tagged "deactivated") to counterparties they already transacted with.
@@ -267,4 +269,4 @@ Consistent with the data-model deferrals:
 - **Invites** — the invite-only launch needs an `invites` table and an `invite_code` on `POST /auth/signup`, plus invite issuance/redemption endpoints; to be specced with the auth build.
 - **Realtime message transport (WebSocket/SSE push)** — **decided against for now** (2026-07-14). Threads poll via REST every 4 s (`conversation.html`), so a message reaches the other party in ≤4 s — ample for a *coordination* channel (arranging a favor), not a live chat. Push would cut that to "instant" and reduce load at high concurrency, but costs a whole new transport (ASGI server, Channels/raw ASGI, a Redis channel layer, connection auth + reconnect/backoff, a long-lived-connection deploy story) and a new failure mode, all against this app's server-rendered, no-JS-lean posture. Cheap knobs exist first if latency ever matters (lower the 4 s interval; back off when the tab is hidden). **Revisit only on evidence** — metrics showing sustained, genuinely live back-and-forth in threads (many messages/minute). Push wouldn't change any routes above.
 - **Moderation API** — user-facing blocks/reports are **built** (see *Safety — blocks & reports*); the moderator side runs through **Django admin** this cut. Triage is the "Unhandled" report queue + a mark-handled action; enforcement uses admin actions that reuse the app's cascades — **suspend user** (withdraw their asks, retract their bids, revoke sessions), **withdraw solid** (close bids + archive thread), **retract bid** (release the solid to open if chosen) — so raw column edits aren't needed. A dedicated moderation API/console is later work.
-- **Email verification flow** endpoints (verify link/token) — assumed, not detailed here.
+- **Add-email flow** (and its verification link/token) — email is optional and not collected at signup; the flow to add one later is deferred. Password reset depends on it.

@@ -11,9 +11,9 @@ class MessagingFlowTests(TestCase):
     """The messaging slice: choosing unlocks a thread; posting, read markers, and access."""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hal Helper")
-        self.stranger = make_user("stranger@example.com", "Sam Stranger")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hal Helper")
+        self.stranger = make_user("stranger", "Sam Stranger")
         self.solid = Solid.objects.create(
             asker=self.asker,
             description="Water my plants",
@@ -23,7 +23,7 @@ class MessagingFlowTests(TestCase):
         self.bid = Bid.objects.create(solid=self.solid, bidder=self.helper)
 
     def login(self, user):
-        self.assertTrue(self.client.login(email=user.email, password="pw-" + user.email))
+        self.assertTrue(self.client.login(username=user.username, password="pw-" + user.username))
 
     def choose(self):
         """Asker chooses the pending bid, unlocking the conversation."""
@@ -152,8 +152,8 @@ class ShareLocationTests(TestCase):
     Asker-only; the chosen helper no longer sees the precise spot until it's shared."""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hal Helper")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hal Helper")
         self.solid = Solid.objects.create(
             asker=self.asker, description="Move a couch",
             location_mode="required", location_label="Glendale, California",
@@ -163,7 +163,7 @@ class ShareLocationTests(TestCase):
         self.bid = Bid.objects.create(solid=self.solid, bidder=self.helper)
 
     def login(self, user):
-        self.assertTrue(self.client.login(email=user.email, password="pw-" + user.email))
+        self.assertTrue(self.client.login(username=user.username, password="pw-" + user.username))
 
     def choose(self):
         self.login(self.asker)  # leaves the asker logged in

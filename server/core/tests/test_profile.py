@@ -1,7 +1,7 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from core.models import Bid, BidStatus, Solid, SolidStatus
+from core.models import Bid, BidStatus, Solid, SolidStatus, User
 from .factories import make_user
 
 
@@ -9,9 +9,9 @@ class ProfileTests(TestCase):
     """Public profile: derived history stats, visible to signed-in members, no private data."""
 
     def setUp(self):
-        self.viewer = make_user("viewer@example.com", "Val Viewer")
-        self.subject = make_user("subject@example.com", "Sue Subject")
-        self.host = make_user("host@example.com", "Hank Host")
+        self.viewer = make_user("viewer", "Val Viewer")
+        self.subject = make_user("subject", "Sue Subject")
+        self.host = make_user("host", "Hank Host")
         # Subject completed two solids for others (fulfilled bids on resolved solids).
         for hrs in (2, 3):
             s = Solid.objects.create(
@@ -26,7 +26,7 @@ class ProfileTests(TestCase):
         )
 
     def get_profile(self):
-        self.client.login(email="viewer@example.com", password="pw-viewer@example.com")
+        self.client.login(username="viewer", password="pw-viewer")
         return self.client.get(reverse("profile", args=[self.subject.id]))
 
     def test_history_stats(self):
@@ -37,24 +37,29 @@ class ProfileTests(TestCase):
         self.assertEqual(resp.context["resolved_count"], 1)
         self.assertEqual(resp.context["resolved_hours"], 3)
 
-    def test_profile_hides_email(self):
+    def test_profile_hides_username_and_email(self):
+        # The username is a private sign-in handle; neither it nor an email is public.
+        User.objects.filter(pk=self.subject.pk).update(
+            username="zqxhandle", email="zqx@example.com"
+        )
         resp = self.get_profile()
-        self.assertNotContains(resp, "subject@example.com")
+        self.assertNotContains(resp, "zqxhandle")
+        self.assertNotContains(resp, "zqx@example.com")
 
     def test_profile_requires_login(self):
         resp = self.client.get(reverse("profile", args=[self.subject.id]))
         self.assertEqual(resp.status_code, 302)
 
     def test_self_flag(self):
-        self.client.login(email="subject@example.com", password="pw-subject@example.com")
+        self.client.login(username="subject", password="pw-subject")
         resp = self.client.get(reverse("profile", args=[self.subject.id]))
         self.assertTrue(resp.context["is_self"])
 
 
 class ProfileEditTests(TestCase):
     def setUp(self):
-        self.user = make_user("uma@example.com", "Uma User")
-        self.assertTrue(self.client.login(email="uma@example.com", password="pw-uma@example.com"))
+        self.user = make_user("uma", "Uma User")
+        self.assertTrue(self.client.login(username="uma", password="pw-uma"))
 
     def test_edit_requires_login(self):
         self.client.logout()

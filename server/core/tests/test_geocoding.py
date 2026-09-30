@@ -199,10 +199,10 @@ class ProviderSelectionTests(TestCase):
 class PlacesSearchViewTests(TestCase):
     def setUp(self):
         cache.clear()  # the response cache is process-global; isolate each test
-        self.user = make_user("seeker@example.com", "Sam Seeker")
+        self.user = make_user("seeker", "Sam Seeker")
 
     def login(self):
-        self.assertTrue(self.client.login(email=self.user.email, password="pw-" + self.user.email))
+        self.assertTrue(self.client.login(username=self.user.username, password="pw-" + self.user.username))
 
     def test_available_to_anonymous(self):
         # The picker runs on the signup page, before an account exists.

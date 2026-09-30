@@ -20,6 +20,14 @@ SOLID_EXTEND_WINDOW_DAYS = 7
 CONVERSATION_GRACE_DAYS = 2
 
 
+# Username policy: the private sign-in handle. Lowercase ASCII letters and digits only (so
+# never an "@"), length bounded by these constants. Enforced by the form for friendly errors
+# and by a DB CHECK constraint (see User.Meta) as the backstop.
+USERNAME_MIN_LENGTH = 3
+USERNAME_MAX_LENGTH = 30
+USERNAME_PATTERN = rf"^[a-z0-9]{{{USERNAME_MIN_LENGTH},{USERNAME_MAX_LENGTH}}}$"
+
+
 def default_solid_expiry():
     return timezone.now() + timedelta(days=SOLID_DEFAULT_EXPIRY_DAYS)
 
@@ -33,21 +41,27 @@ class PlaceGranularity(models.TextChoices):
 class UserManager(BaseUserManager):
     use_in_migrations = True
 
-    def _create_user(self, email, password, **extra):
-        if not email:
-            raise ValueError("Email is required")
-        email = self.normalize_email(email).lower()
-        user = self.model(email=email, **extra)
+    def _create_user(self, username, password, **extra):
+        if not username:
+            raise ValueError("Username is required")
+        email = extra.pop("email", None)
+        if email:  # optional; stored lowercased so uniqueness is case-insensitive
+            extra["email"] = self.normalize_email(email).lower()
+        user = self.model(username=username.lower(), **extra)
         user.set_password(password)
         user.save(using=self._db)
         return user
 
-    def create_user(self, email, password=None, **extra):
+    def get_by_natural_key(self, username):
+        # Sign-in is case-insensitive: stored usernames are lowercase, so lowercase the input.
+        return self.get(**{self.model.USERNAME_FIELD: username.lower()})
+
+    def create_user(self, username, password=None, **extra):
         extra.setdefault("is_staff", False)
         extra.setdefault("is_superuser", False)
-        return self._create_user(email, password, **extra)
+        return self._create_user(username, password, **extra)
 
-    def create_superuser(self, email, password=None, **extra):
+    def create_superuser(self, username, password=None, **extra):
         extra.setdefault("is_staff", True)
         extra.setdefault("is_superuser", True)
         # Required non-null fields need sensible defaults for `createsuperuser`.
@@ -57,15 +71,20 @@ class UserManager(BaseUserManager):
         extra.setdefault("no_money_agreed_at", timezone.now())
         if extra["is_staff"] is not True or extra["is_superuser"] is not True:
             raise ValueError("Superuser must have is_staff=True and is_superuser=True")
-        return self._create_user(email, password, **extra)
+        return self._create_user(username, password, **extra)
 
 
 class User(AbstractBaseUser, PermissionsMixin):
-    """Custom user. Email login; DOB minimized to birth_year + adult_verified_at."""
+    """Custom user. Signs in with a private, immutable username (lowercase letters + digits);
+    email is optional (added later, not at signup). DOB minimized to birth_year +
+    adult_verified_at."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # PRIVATE sign-in handle — never shown to other members (they see name + location).
+    username = models.CharField(max_length=USERNAME_MAX_LENGTH, unique=True)
     name = models.CharField(max_length=120)  # display name, shown to others
-    email = models.EmailField(unique=True)
+    # Optional; unique among accounts that have one (Postgres UNIQUE ignores NULLs).
+    email = models.EmailField(unique=True, null=True, blank=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
 
     linkedin_url = models.URLField(null=True, blank=True)  # public, optional
@@ -91,8 +110,16 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     objects = UserManager()
 
-    USERNAME_FIELD = "email"
+    USERNAME_FIELD = "username"
     REQUIRED_FIELDS = ["name"]
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(username__regex=USERNAME_PATTERN),
+                name="username_lowercase_alnum",
+            ),
+        ]
 
     @property
     def initials(self):
@@ -105,7 +132,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         return (parts[0][0] + parts[-1][0]).upper()
 
     def __str__(self):
-        return f"{self.name} <{self.email}>"
+        return f"{self.name} ({self.username})"
 
 
 class SolidStatus(models.TextChoices):

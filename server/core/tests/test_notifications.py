@@ -38,11 +38,11 @@ def _in_progress(asker, helper, description="Help me move"):
 
 class EmissionTests(TestCase):
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hank Helper")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hank Helper")
 
     def _login(self, user):
-        self.client.login(email=user.email, password="pw-" + user.email)
+        self.client.login(username=user.username, password="pw-" + user.username)
 
     def test_bid_placed_notifies_asker(self):
         solid = _remote_solid(self.asker, "Proofread my essay")
@@ -115,12 +115,12 @@ class SilenceTests(TestCase):
     have no notify calls (only the user-action views do)."""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hank Helper")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hank Helper")
 
     def test_block_cascade_is_silent(self):
         solid, bid, _ = _in_progress(self.asker, self.helper)
-        self.client.login(email=self.asker.email, password="pw-" + self.asker.email)
+        self.client.login(username=self.asker.username, password="pw-" + self.asker.username)
         self.client.post(reverse("block_user", args=[self.helper.id]))
         self.assertEqual(Notification.objects.count(), 0)
 
@@ -145,8 +145,8 @@ class CopyTests(TestCase):
         self.assertEqual(set(_NOTIFICATION_TEMPLATES), set(NotificationType))
 
     def test_every_type_renders_without_keyerror(self):
-        asker = make_user("a@example.com", "Ada")
-        helper = make_user("h@example.com", "Hank")
+        asker = make_user("ada", "Ada")
+        helper = make_user("hank", "Hank")
         solid = _remote_solid(asker, "A quite long ask description " * 4)
         for t in NotificationType:
             n = Notification(recipient=helper, actor=asker, type=t, solid=solid)
@@ -156,9 +156,9 @@ class CopyTests(TestCase):
 
 class BadgeAndPageTests(TestCase):
     def setUp(self):
-        self.user = make_user("u@example.com", "Uma User")
-        self.other = make_user("o@example.com", "Ozzy Other")
-        self.client.login(email="u@example.com", password="pw-u@example.com")
+        self.user = make_user("uma", "Uma User")
+        self.other = make_user("ozzy", "Ozzy Other")
+        self.client.login(username="uma", password="pw-uma")
 
     def _make(self, **extra):
         solid = _remote_solid(self.other, "Something")

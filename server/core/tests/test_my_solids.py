@@ -9,9 +9,9 @@ class MySolidsTests(TestCase):
     """The My solids dashboard: your asks and the solids you're helping with — only yours."""
 
     def setUp(self):
-        self.me = make_user("me@example.com", "Mia Me")
-        self.other = make_user("other@example.com", "Otto Other")
-        self.bidder = make_user("bidder@example.com", "Bea Bidder")
+        self.me = make_user("myself", "Mia Me")
+        self.other = make_user("other", "Otto Other")
+        self.bidder = make_user("bidder", "Bea Bidder")
         # An ask I posted (open) with one pending bid.
         self.my_open = Solid.objects.create(
             asker=self.me, description="Fix my bike", location_mode="remote"
@@ -28,7 +28,7 @@ class MySolidsTests(TestCase):
         )
 
     def login(self, user):
-        self.assertTrue(self.client.login(email=user.email, password="pw-" + user.email))
+        self.assertTrue(self.client.login(username=user.username, password="pw-" + user.username))
 
     def test_shows_my_asks_and_my_bids_only(self):
         self.login(self.me)
@@ -56,8 +56,8 @@ class MySolidsTests(TestCase):
         self.assertNotContains(resp, "Fix my bike")
 
     def test_released_helper_sees_view_not_message(self):
-        asker = make_user("a2@example.com", "Ann Asker")
-        helper = make_user("h2@example.com", "Hank Helper")
+        asker = make_user("ann2", "Ann Asker")
+        helper = make_user("hank2", "Hank Helper")
         solid = Solid.objects.create(
             asker=asker, description="Paint a fence",
             location_mode="required", location_label="Queens",

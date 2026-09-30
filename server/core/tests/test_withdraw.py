@@ -9,9 +9,9 @@ class WithdrawReopenTests(TestCase):
     """Non-happy-path edges: withdraw solid, reopen (fall-through), withdraw bid."""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hal Helper")
-        self.other = make_user("other@example.com", "Ora Other")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hal Helper")
+        self.other = make_user("other", "Ora Other")
         self.solid = Solid.objects.create(
             asker=self.asker, description="Move a couch",
             location_mode="required", location_label="Midtown",
@@ -20,7 +20,7 @@ class WithdrawReopenTests(TestCase):
         self.other_bid = Bid.objects.create(solid=self.solid, bidder=self.other)
 
     def login(self, user):
-        self.assertTrue(self.client.login(email=user.email, password="pw-" + user.email))
+        self.assertTrue(self.client.login(username=user.username, password="pw-" + user.username))
 
     def choose(self):
         """Asker chooses helper's bid → in_progress + conversation; stays logged in as asker."""

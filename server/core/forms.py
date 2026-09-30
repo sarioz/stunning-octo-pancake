@@ -1,3 +1,4 @@
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -9,6 +10,9 @@ from django.utils import timezone
 
 from .models import (
     SOLID_DEFAULT_EXPIRY_DAYS,
+    USERNAME_MAX_LENGTH,
+    USERNAME_MIN_LENGTH,
+    USERNAME_PATTERN,
     Bid,
     LocationMode,
     PlaceGranularity,
@@ -79,12 +83,21 @@ class SignupForm(HomePickerMixin, forms.Form):
     name = forms.CharField(
         max_length=120, widget=forms.TextInput(attrs={"autocomplete": "name"})
     )
-    email = forms.EmailField(
-        help_text="This is how you'll sign in, and it can't be changed later.",
-        # Mark this as account creation so browsers don't treat it as a login form
-        # and pop saved-login autofill ("Manage Passwords") over the field, which on
-        # Firefox hides the native "please fill this in" validation bubble.
-        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+    username = forms.CharField(
+        max_length=USERNAME_MAX_LENGTH,
+        help_text=(
+            f"Lowercase letters and numbers, {USERNAME_MIN_LENGTH}–{USERNAME_MAX_LENGTH} "
+            "characters. It's how you sign in — private, never shown to others — and it "
+            "can't be changed later."
+        ),
+        widget=forms.TextInput(
+            attrs={
+                "autocomplete": "username",
+                # Stop phones from capitalizing the first letter into an invalid username.
+                "autocapitalize": "none",
+                "spellcheck": "false",
+            }
+        ),
     )
     password = forms.CharField(
         min_length=8,
@@ -104,11 +117,20 @@ class SignupForm(HomePickerMixin, forms.Form):
         required=True, label="I understand no money changes hands on Solid."
     )
 
-    def clean_email(self):
-        email = self.cleaned_data["email"].lower()
-        if User.objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError("An account with this email already exists.")
-        return email
+    def clean_username(self):
+        # Validate exactly what was typed (no silent lowercasing): the rule is lowercase-only.
+        username = self.cleaned_data["username"].strip()
+        if len(username) < USERNAME_MIN_LENGTH:
+            raise forms.ValidationError(
+                f"Use at least {USERNAME_MIN_LENGTH} characters."
+            )
+        if not re.fullmatch(USERNAME_PATTERN, username):
+            raise forms.ValidationError(
+                "Use only lowercase letters (a–z) and numbers (0–9) — no spaces or symbols."
+            )
+        if User.objects.filter(username=username).exists():
+            raise forms.ValidationError("That username is taken.")
+        return username
 
     def clean_date_of_birth(self):
         dob = self.cleaned_data["date_of_birth"]
@@ -127,7 +149,7 @@ class SignupForm(HomePickerMixin, forms.Form):
         data = self.cleaned_data
         # DOB is validated above, then minimized: keep only birth_year + adult_verified_at.
         user = User.objects.create_user(
-            email=data["email"],
+            username=data["username"],
             password=data["password"],
             name=data["name"],
             birth_year=data["date_of_birth"].year,
@@ -176,6 +198,10 @@ class LoginForm(AuthenticationForm):
     the persistent vs. browser-session idle window (see core.session_policy)."""
 
     remember_me = forms.BooleanField(required=False, label="Keep me signed in on this device")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["username"].widget.attrs.update({"autocapitalize": "none", "spellcheck": "false"})
 
 
 class DeactivateAccountForm(forms.Form):

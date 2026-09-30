@@ -23,8 +23,8 @@ FAR = Point(-73.985, 40.550, srid=4326)   # ~14 mi from HOME
 
 class FeedProximityTests(TestCase):
     def setUp(self):
-        self.viewer = make_user("viewer@example.com", "Val Viewer", home_point=HOME)
-        self.poster = make_user("poster@example.com", "Pat Poster")
+        self.viewer = make_user("viewer", "Val Viewer", home_point=HOME)
+        self.poster = make_user("poster", "Pat Poster")
 
     def _solid(self, description, *, point=None, mode=None, hours=None):
         return Solid.objects.create(
@@ -38,7 +38,7 @@ class FeedProximityTests(TestCase):
         )
 
     def _get(self, **params):
-        self.client.login(email="viewer@example.com", password="pw-viewer@example.com")
+        self.client.login(username="viewer", password="pw-viewer")
         return self.client.get(reverse("feed"), params)
 
     def test_in_person_within_radius_shown_with_distance(self):
@@ -147,7 +147,7 @@ class FeedProximityTests(TestCase):
 
     def test_others_bids_do_not_hide_solid(self):
         # A different user's bid must not remove the solid from my feed.
-        other = make_user("other@example.com", "Ozzy Other")
+        other = make_user("other", "Ozzy Other")
         s = self._solid("Someone else bid here", mode=LocationMode.REMOTE)
         Bid.objects.create(solid=s, bidder=other, status=BidStatus.PENDING)
         resp = self._get(filtered="1", radius="25", remote="1")
@@ -156,11 +156,11 @@ class FeedProximityTests(TestCase):
 
 class FeedNoHomeTests(TestCase):
     def setUp(self):
-        self.viewer = make_user("nohome@example.com", "No Home")  # no home_point
-        self.poster = make_user("poster@example.com", "Pat Poster")
+        self.viewer = make_user("nohome", "No Home")  # no home_point
+        self.poster = make_user("poster", "Pat Poster")
 
     def _get(self):
-        self.client.login(email="nohome@example.com", password="pw-nohome@example.com")
+        self.client.login(username="nohome", password="pw-nohome")
         return self.client.get(reverse("feed"))
 
     def test_nudge_shown_and_only_remote_visible(self):
@@ -196,8 +196,8 @@ class FeedNoHomeTests(TestCase):
 
 class FeedPaginationTests(TestCase):
     def setUp(self):
-        self.viewer = make_user("viewer@example.com", "Val Viewer", home_point=HOME)
-        self.poster = make_user("poster@example.com", "Pat Poster")
+        self.viewer = make_user("viewer", "Val Viewer", home_point=HOME)
+        self.poster = make_user("poster", "Pat Poster")
 
     def _solid(self, description, *, point=None, mode=None):
         return Solid.objects.create(
@@ -209,8 +209,8 @@ class FeedPaginationTests(TestCase):
             status=SolidStatus.OPEN,
         )
 
-    def _get(self, viewer="viewer@example.com", query=""):
-        self.client.login(email=viewer, password="pw-" + viewer)
+    def _get(self, viewer="viewer", query=""):
+        self.client.login(username=viewer, password="pw-" + viewer)
         return self.client.get(reverse("feed") + query)
 
     @patch("core.views.FEED_PAGE_SIZE", 2)
@@ -238,12 +238,12 @@ class FeedPaginationTests(TestCase):
 
     @patch("core.views.FEED_PAGE_SIZE", 2)
     def test_no_home_pages_by_recency(self):
-        make_user("nohome@example.com", "No Home")
+        make_user("nohome", "No Home")
         self._solid("First posted", mode=LocationMode.REMOTE)
         self._solid("Second posted", mode=LocationMode.REMOTE)
         self._solid("Third posted", mode=LocationMode.REMOTE)
 
-        resp = self._get(viewer="nohome@example.com")
+        resp = self._get(viewer="nohome")
         body = resp.content.decode()
         self.assertIn("Third posted", body)   # two newest first
         self.assertIn("Second posted", body)
@@ -251,7 +251,7 @@ class FeedPaginationTests(TestCase):
 
         nxt = _show_more(resp)
         self.assertIsNotNone(nxt)
-        resp2 = self._get(viewer="nohome@example.com", query=nxt)
+        resp2 = self._get(viewer="nohome", query=nxt)
         body2 = resp2.content.decode()
         self.assertIn("First posted", body2)
         self.assertNotIn("Third posted", body2)  # no repeats across the boundary

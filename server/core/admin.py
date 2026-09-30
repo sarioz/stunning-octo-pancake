@@ -20,9 +20,9 @@ from .models import (
 
 @admin.register(User)
 class UserAdmin(admin.ModelAdmin):
-    list_display = ("email", "name", "is_active", "is_staff", "created_at")
+    list_display = ("username", "name", "email", "is_active", "is_staff", "created_at")
     list_filter = ("is_active", "is_staff")
-    search_fields = ("email", "name")
+    search_fields = ("username", "name", "email")
     ordering = ("-created_at",)
     actions = ("suspend_users", "reactivate_users")
     # Suspend/reactivate own is_active + deactivated_at as a pair (keeping the invariant

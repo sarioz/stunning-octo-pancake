@@ -15,11 +15,11 @@ from .factories import make_user
 
 
 def _pw(user):
-    return "pw-" + user.email
+    return "pw-" + user.username
 
 
 def _login(client, user, remember=False):
-    data = {"username": user.email, "password": _pw(user)}
+    data = {"username": user.username, "password": _pw(user)}
     if remember:
         data["remember_me"] = "on"
     return client.post(reverse("login"), data)
@@ -27,7 +27,7 @@ def _login(client, user, remember=False):
 
 class SessionEngineTests(TestCase):
     def setUp(self):
-        self.user = make_user("me@example.com", "Mel Member")
+        self.user = make_user("myself", "Mel Member")
 
     def _row(self, client):
         raw = client.cookies["sessionid"].value
@@ -68,7 +68,7 @@ class SessionEngineTests(TestCase):
 
 class AbsoluteCapTests(TestCase):
     def setUp(self):
-        self.user = make_user("me@example.com", "Mel Member")
+        self.user = make_user("myself", "Mel Member")
 
     def test_session_past_absolute_cap_is_rejected(self):
         _login(self.client, self.user)
@@ -84,7 +84,7 @@ class AbsoluteCapTests(TestCase):
 
 class SlidingRenewalTests(TestCase):
     def setUp(self):
-        self.user = make_user("me@example.com", "Mel Member")
+        self.user = make_user("myself", "Mel Member")
         _login(self.client, self.user)
         self.raw = self.client.cookies["sessionid"].value
 
@@ -113,7 +113,7 @@ class SlidingRenewalTests(TestCase):
 
 class RevocationTests(TestCase):
     def setUp(self):
-        self.user = make_user("me@example.com", "Mel Member")
+        self.user = make_user("myself", "Mel Member")
         self.a = Client()
         self.b = Client()
         _login(self.a, self.user)
@@ -146,7 +146,7 @@ class ClientIpAuditTests(TestCase):
     header must never break login (the column is inet)."""
 
     def setUp(self):
-        self.user = make_user("me@example.com", "Mel Member")
+        self.user = make_user("myself", "Mel Member")
 
     def _login_with(self, **headers):
         client = Client(**headers)

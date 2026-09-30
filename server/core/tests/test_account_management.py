@@ -12,15 +12,15 @@ from .factories import make_user
 
 
 def _pw(user):
-    return "pw-" + user.email
+    return "pw-" + user.username
 
 
 class ChangePasswordTests(TestCase):
     def setUp(self):
-        self.user = make_user("me@example.com", "Mel Member")
+        self.user = make_user("myself", "Mel Member")
 
     def login(self):
-        self.assertTrue(self.client.login(email=self.user.email, password=_pw(self.user)))
+        self.assertTrue(self.client.login(username=self.user.username, password=_pw(self.user)))
 
     def test_change_password_updates_and_keeps_session(self):
         self.login()
@@ -70,11 +70,11 @@ class ChangePasswordTests(TestCase):
 
 class DeactivateAccountTests(TestCase):
     def setUp(self):
-        self.user = make_user("me@example.com", "Mel Member")
-        self.other = make_user("viewer@example.com", "Val Viewer")
+        self.user = make_user("myself", "Mel Member")
+        self.other = make_user("viewer", "Val Viewer")
 
     def login_me(self):
-        self.assertTrue(self.client.login(email=self.user.email, password=_pw(self.user)))
+        self.assertTrue(self.client.login(username=self.user.username, password=_pw(self.user)))
 
     def _deactivate(self, **overrides):
         data = {"password": _pw(self.user), "understand": "on"}
@@ -91,12 +91,12 @@ class DeactivateAccountTests(TestCase):
         # Session flushed → a login-required page bounces to login.
         self.assertIn(reverse("login"), self.client.get(reverse("feed")).url)
         # Terminal: cannot sign back in.
-        self.assertFalse(self.client.login(email=self.user.email, password=_pw(self.user)))
+        self.assertFalse(self.client.login(username=self.user.username, password=_pw(self.user)))
 
     def test_deactivated_profile_404s(self):
         self.login_me()
         self._deactivate()
-        self.assertTrue(self.client.login(email=self.other.email, password=_pw(self.other)))
+        self.assertTrue(self.client.login(username=self.other.username, password=_pw(self.other)))
         resp = self.client.get(reverse("profile", args=[self.user.id]))
         self.assertEqual(resp.status_code, 404)
 
@@ -124,12 +124,12 @@ class DeactivateCascadeTests(TestCase):
     """Deactivation closes everything still live and leaves resolved history intact."""
 
     def setUp(self):
-        self.u = make_user("u@example.com", "Uma User")      # the one deactivating
-        self.helper = make_user("h@example.com", "Hal Helper")  # bids on u's asks
-        self.asker = make_user("a@example.com", "Ada Asker")    # receives u's bids
+        self.u = make_user("uma", "Uma User")      # the one deactivating
+        self.helper = make_user("hank", "Hal Helper")  # bids on u's asks
+        self.asker = make_user("ada", "Ada Asker")    # receives u's bids
 
     def login(self, user):
-        self.assertTrue(self.client.login(email=user.email, password=_pw(user)))
+        self.assertTrue(self.client.login(username=user.username, password=_pw(user)))
 
     def _solid(self, asker, description):
         return Solid.objects.create(
@@ -213,11 +213,11 @@ class DeactivatedCounterpartyTests(TestCase):
     """A deactivated user's contribution stays in the other party's history and view."""
 
     def setUp(self):
-        self.u = make_user("u@example.com", "Uma User")     # asker, will deactivate
-        self.v = make_user("v@example.com", "Vic Volunteer")  # helper who fulfilled
+        self.u = make_user("uma", "Uma User")     # asker, will deactivate
+        self.v = make_user("vic", "Vic Volunteer")  # helper who fulfilled
 
     def login(self, user):
-        self.assertTrue(self.client.login(email=user.email, password=_pw(user)))
+        self.assertTrue(self.client.login(username=user.username, password=_pw(user)))
 
     def test_history_and_view_preserved_after_asker_deactivates(self):
         solid = Solid.objects.create(

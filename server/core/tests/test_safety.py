@@ -43,11 +43,11 @@ def _choose(asker, helper, description="Help me move"):
 
 class BlockCascadeTests(TestCase):
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hank Helper")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hank Helper")
 
     def _login(self, who):
-        self.client.login(email=who.email, password="pw-" + who.email)
+        self.client.login(username=who.username, password="pw-" + who.username)
 
     def test_asker_blocks_helper_releases_chosen_bid(self):
         solid, bid, convo = _choose(self.asker, self.helper)
@@ -135,11 +135,11 @@ class BlockCascadeTests(TestCase):
 
 class BlockVisibilityTests(TestCase):
     def setUp(self):
-        self.viewer = make_user("viewer@example.com", "Val Viewer")  # no home → remote feed
-        self.poster = make_user("poster@example.com", "Pat Poster")
+        self.viewer = make_user("viewer", "Val Viewer")  # no home → remote feed
+        self.poster = make_user("poster", "Pat Poster")
 
     def _login_viewer(self):
-        self.client.login(email="viewer@example.com", password="pw-viewer@example.com")
+        self.client.login(username="viewer", password="pw-viewer")
 
     def test_feed_hides_when_viewer_blocked_poster(self):
         _remote_solid(self.poster, "Walk my dog")
@@ -196,11 +196,11 @@ class BlockVisibilityTests(TestCase):
 
 class ReportTests(TestCase):
     def setUp(self):
-        self.reporter = make_user("reporter@example.com", "Rex Reporter")
-        self.subject = make_user("subject@example.com", "Sam Subject")
+        self.reporter = make_user("reporter", "Rex Reporter")
+        self.subject = make_user("subject", "Sam Subject")
 
     def _login_reporter(self):
-        self.client.login(email="reporter@example.com", password="pw-reporter@example.com")
+        self.client.login(username="reporter", password="pw-reporter")
 
     def test_report_form_renders(self):
         solid = _remote_solid(self.subject, "Sketchy ask")
@@ -248,7 +248,7 @@ class ReportTests(TestCase):
 
     def test_report_bid_non_asker_404(self):
         # A third party (not the solid's asker) can't see or report the bid.
-        other = make_user("other@example.com", "Ozzy Other")
+        other = make_user("other", "Ozzy Other")
         solid = _remote_solid(other, "Someone's ask")
         bid = Bid.objects.create(solid=solid, bidder=self.subject, status=BidStatus.PENDING)
         self._login_reporter()
@@ -267,8 +267,8 @@ class ReportTests(TestCase):
     def test_report_message_non_participant_404(self):
         solid, bid, convo = _choose(self.reporter, self.subject)
         msg = Message.objects.create(conversation=convo, sender=self.subject, body="rude thing")
-        outsider = make_user("outsider@example.com", "Odie Outsider")
-        self.client.login(email="outsider@example.com", password="pw-outsider@example.com")
+        outsider = make_user("outsider", "Odie Outsider")
+        self.client.login(username="outsider", password="pw-outsider")
         resp = self.client.get(reverse("report_message", args=[msg.id]))
         self.assertEqual(resp.status_code, 404)
 
@@ -320,8 +320,8 @@ class ReportTests(TestCase):
         self._login_reporter()
         self.client.post(reverse("report_solid", args=[solid.id]), {"reason": ReportReason.SPAM})
 
-        other = make_user("bystander@example.com", "Bea Bystander")
-        self.client.login(email="bystander@example.com", password="pw-bystander@example.com")
+        other = make_user("bystander", "Bea Bystander")
+        self.client.login(username="bystander", password="pw-bystander")
         resp = self.client.get(reverse("solid_detail", args=[solid.id]))
         self.assertNotContains(resp, "Reported — under review")
         self.assertContains(resp, reverse("report_solid", args=[solid.id]))  # link still offered
@@ -344,10 +344,10 @@ class AdminModerationActionTests(TestCase):
     """The moderation admin actions run the same cascades as the user-facing flows."""
 
     def setUp(self):
-        self.mod = make_user("mod@example.com", "Mo Mod", is_staff=True, is_superuser=True)
-        self.client.login(email="mod@example.com", password="pw-mod@example.com")
-        self.asker = make_user("a@example.com", "Ada Asker")
-        self.helper = make_user("h@example.com", "Hank Helper")
+        self.mod = make_user("mod", "Mo Mod", is_staff=True, is_superuser=True)
+        self.client.login(username="mod", password="pw-mod")
+        self.asker = make_user("ada", "Ada Asker")
+        self.helper = make_user("hank", "Hank Helper")
 
     def _run_action(self, changelist, action, pk):
         return self.client.post(
@@ -371,7 +371,7 @@ class AdminModerationActionTests(TestCase):
     def test_suspend_marks_users_own_bid_removed_by_admin(self):
         # The suspended user's *own* outstanding bid on someone else's solid is a moderator
         # takedown, not a voluntary withdrawal.
-        other = make_user("o@example.com", "Ozzy Other")
+        other = make_user("ozzy", "Ozzy Other")
         their_solid = _remote_solid(other, "Someone else's ask")
         my_bid = Bid.objects.create(solid=their_solid, bidder=self.asker, status=BidStatus.PENDING)
         self._run_action("admin:core_user_changelist", "suspend_users", self.asker.id)
@@ -421,10 +421,10 @@ class ReportPageActionTests(TestCase):
     """Object-level moderation buttons on the Report change page."""
 
     def setUp(self):
-        self.mod = make_user("mod@example.com", "Mo Mod", is_staff=True, is_superuser=True)
-        self.client.login(email="mod@example.com", password="pw-mod@example.com")
-        self.asker = make_user("a@example.com", "Ada Asker")
-        self.helper = make_user("h@example.com", "Hank Helper")
+        self.mod = make_user("mod", "Mo Mod", is_staff=True, is_superuser=True)
+        self.client.login(username="mod", password="pw-mod")
+        self.asker = make_user("ada", "Ada Asker")
+        self.helper = make_user("hank", "Hank Helper")
 
     def _report(self, **fields):
         return Report.objects.create(
@@ -523,12 +523,12 @@ class ModerationVisibilityTests(TestCase):
     """Moderation provenance is owner-visible only (the chosen policy)."""
 
     def setUp(self):
-        self.asker = make_user("a@example.com", "Ada Asker")
-        self.helper = make_user("h@example.com", "Hank Helper")
-        self.viewer = make_user("v@example.com", "Val Viewer")
+        self.asker = make_user("ada", "Ada Asker")
+        self.helper = make_user("hank", "Hank Helper")
+        self.viewer = make_user("vic", "Val Viewer")
 
     def _login(self, who):
-        self.client.login(email=who.email, password="pw-" + who.email)
+        self.client.login(username=who.username, password="pw-" + who.username)
 
     def _remove_ask(self, description):
         solid = _remote_solid(self.asker, description)

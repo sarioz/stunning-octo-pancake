@@ -4,12 +4,12 @@
 <h1>Create your account</h1>
 <p class="sub">18+ only. We keep just your birth year, never the full date.</p>
 <div class="card" style="max-width:520px;">
-  {# novalidate: native validation UI collides with Firefox's password-manager autofill on the email field, so we POST and render Django's inline errors instead. #}
+  {# novalidate: native validation UI collides with Firefox's password-manager autofill, so we POST and render Django's inline errors instead. #}
   <form method="post" novalidate>{% csrf_token %}
     {% if form.non_field_errors %}<p class="banner danger">{{ form.non_field_errors|join:" " }}</p>{% endif %}
     <p>{{ form.name.label_tag }} {{ form.name }}{{ form.name.errors }}</p>
-    <p>{{ form.email.label_tag }} {{ form.email }}<br>
-      <span class="muted small">{{ form.email.help_text }}</span>{{ form.email.errors }}</p>
+    <p>{{ form.username.label_tag }} {{ form.username }}<br>
+      <span class="muted small">{{ form.username.help_text }}</span>{{ form.username.errors }}</p>
     <p>{{ form.password.label_tag }} {{ form.password }}{{ form.password.errors }}</p>
     <p>{{ form.date_of_birth.label_tag }} {{ form.date_of_birth }}<br>
       <span class="muted small">{{ form.date_of_birth.help_text }}</span>{{ form.date_of_birth.errors }}</p>

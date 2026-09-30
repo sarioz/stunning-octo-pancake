@@ -13,9 +13,9 @@ class PreciseLocationVisibilityTests(TestCase):
     the coarse public label until the asker shares it in the conversation."""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hal Helper")
-        self.stranger = make_user("stranger@example.com", "Sam Stranger")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hal Helper")
+        self.stranger = make_user("stranger", "Sam Stranger")
         self.solid = Solid.objects.create(
             asker=self.asker,
             description="Help me move a couch",

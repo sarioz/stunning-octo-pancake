@@ -26,7 +26,7 @@
         <div class="menu-panel" id="user-menu-panel" role="menu" hidden>
           <div class="menu-head">
             <div class="menu-name">{{ user.name }}</div>
-            <div class="menu-email muted small">{{ user.email }}</div>
+            <div class="menu-username muted small">{{ user.username }}</div>
           </div>
           <a class="menu-item" href="{% url 'profile' user.id %}" role="menuitem">Your profile</a>
           <a class="menu-item" href="{% url 'account' %}" role="menuitem">Account &amp; security</a>

@@ -9,9 +9,9 @@ class ResolveFlowTests(TestCase):
     """The resolve slice: asker records hours, solid → resolved, bids settle, grace opens."""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hal Helper")
-        self.other = make_user("other@example.com", "Ora Other")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hal Helper")
+        self.other = make_user("other", "Ora Other")
         self.solid = Solid.objects.create(
             asker=self.asker,
             description="Assemble a bookshelf",
@@ -22,7 +22,7 @@ class ResolveFlowTests(TestCase):
         self.pending = Bid.objects.create(solid=self.solid, bidder=self.other)
 
     def login(self, user):
-        self.assertTrue(self.client.login(email=user.email, password="pw-" + user.email))
+        self.assertTrue(self.client.login(username=user.username, password="pw-" + user.username))
 
     def move_in_progress(self):
         """Asker chooses the helper's bid; stays logged in as asker."""

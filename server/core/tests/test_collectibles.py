@@ -13,12 +13,12 @@ class SolidsCollectionTests(TestCase):
         return {s["key"] for s in earned_solids(user) if s["earned"]}
 
     def test_new_user_has_only_tetrahedron(self):
-        user = make_user("new@example.com", "New User")
+        user = make_user("new", "New User")
         self.assertEqual(self.earned_keys(user), {"tetrahedron"})
 
     def test_posting_earns_octahedron_bidding_earns_cube(self):
-        asker = make_user("asker@example.com", "Ada Asker")
-        helper = make_user("helper@example.com", "Hal Helper")
+        asker = make_user("asker", "Ada Asker")
+        helper = make_user("helper", "Hal Helper")
         solid = Solid.objects.create(asker=asker, description="x", location_mode="remote")
         self.assertIn("octahedron", self.earned_keys(asker))
         self.assertNotIn("cube", self.earned_keys(asker))
@@ -26,8 +26,8 @@ class SolidsCollectionTests(TestCase):
         self.assertIn("cube", self.earned_keys(helper))
 
     def test_completions_split_give_and_receive(self):
-        asker = make_user("asker@example.com", "Ada Asker")
-        helper = make_user("helper@example.com", "Hal Helper")
+        asker = make_user("asker", "Ada Asker")
+        helper = make_user("helper", "Hal Helper")
         solid = Solid.objects.create(
             asker=asker, description="x", location_mode="remote",
             status=SolidStatus.RESOLVED, actual_hours=1,
@@ -39,9 +39,9 @@ class SolidsCollectionTests(TestCase):
         self.assertNotIn("icosahedron", self.earned_keys(helper))
 
     def test_profile_heading_is_second_person_for_self_only(self):
-        me = make_user("me@example.com", "Mia Me")
-        other = make_user("other@example.com", "Otto Other")
-        self.client.login(email="me@example.com", password="pw-me@example.com")
+        me = make_user("myself", "Mia Me")
+        other = make_user("other", "Otto Other")
+        self.client.login(username="myself", password="pw-myself")
         self.assertContains(self.client.get(reverse("profile", args=[me.id])), "Your Collection")
         self.assertNotContains(
             self.client.get(reverse("profile", args=[other.id])), "Your Collection"

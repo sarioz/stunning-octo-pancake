@@ -2,7 +2,7 @@
 
 PostgreSQL schema for the Solid app. Written as annotated DDL **sketches** — types, keys, constraints, and indexes are indicative, not migration-ready. The goal is to pin down entities, relationships, and the rules the API must enforce.
 
-Extensions assumed: `pgcrypto` (or `uuid-ossp`) for UUIDs, `citext` for case-insensitive email, `postgis` for geospatial search.
+Extensions assumed: `pgcrypto` (or `uuid-ossp`) for UUIDs, `citext` for case-insensitive email (the app lowercases emails on write instead), `postgis` for geospatial search.
 
 ---
 
@@ -66,7 +66,10 @@ Authenticated account + minimal profile. Splits location into a **private precis
 CREATE TABLE users (
   id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name               text        NOT NULL,          -- display name, shown to others
-  email              citext      NOT NULL UNIQUE,
+  username           text        NOT NULL UNIQUE     -- PRIVATE sign-in handle, immutable; never shown to others
+                     CHECK (username ~ '^[a-z0-9]+$'),   -- lowercase letters + digits only (length bounded by USERNAME_MIN/MAX_LENGTH)
+  email              citext      UNIQUE,             -- OPTIONAL: not collected at signup; added later (flow deferred).
+                                                     -- UNIQUE among non-null values; NULL = no email on file
   email_verified_at  timestamptz,                   -- null until verified
   password_hash      text        NOT NULL,          -- argon2id / bcrypt
 

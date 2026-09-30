@@ -21,11 +21,11 @@ class ExpiryTests(TestCase):
     """Extend inside the window, and the sweep that auto-withdraws lapsed asks."""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.other = make_user("other@example.com", "Ora Other")
+        self.asker = make_user("asker", "Ada Asker")
+        self.other = make_user("other", "Ora Other")
 
     def login(self, user):
-        self.assertTrue(self.client.login(email=user.email, password="pw-" + user.email))
+        self.assertTrue(self.client.login(username=user.username, password="pw-" + user.username))
 
     def make_solid(self, days_left):
         return Solid.objects.create(

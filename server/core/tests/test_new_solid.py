@@ -9,8 +9,8 @@ class NewSolidLocationTests(TestCase):
     """Posting a solid: remote takes no location; in-person requires a valid pick."""
 
     def setUp(self):
-        self.user = make_user("asker@example.com", "Ada Asker")
-        self.assertTrue(self.client.login(email=self.user.email, password="pw-" + self.user.email))
+        self.user = make_user("asker", "Ada Asker")
+        self.assertTrue(self.client.login(username=self.user.username, password="pw-" + self.user.username))
 
     def _post(self, **overrides):
         data = {

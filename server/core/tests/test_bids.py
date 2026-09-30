@@ -9,8 +9,8 @@ class BidChooseFlowTests(TestCase):
     """The bid → choose slice: placing a bid, its guards, and the asker choosing one."""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.bidder = make_user("bidder@example.com", "Ben Bidder")
+        self.asker = make_user("asker", "Ada Asker")
+        self.bidder = make_user("bidder", "Ben Bidder")
         self.solid = Solid.objects.create(
             asker=self.asker,
             description="Help me move a couch",
@@ -19,7 +19,7 @@ class BidChooseFlowTests(TestCase):
         )
 
     def login(self, user):
-        self.assertTrue(self.client.login(email=user.email, password="pw-" + user.email))
+        self.assertTrue(self.client.login(username=user.username, password="pw-" + user.username))
 
     def bids_url(self):
         return reverse("place_bid", args=[self.solid.id])
@@ -78,7 +78,7 @@ class BidChooseFlowTests(TestCase):
 
     def test_chosen_bid_listed_first(self):
         # Choose the older bid, which the default newest-first order would bury.
-        other = make_user("carla@example.com", "Carla Bidder")
+        other = make_user("carla", "Carla Bidder")
         old_bid = Bid.objects.create(solid=self.solid, bidder=self.bidder)
         Bid.objects.create(solid=self.solid, bidder=other)  # newer
         self.login(self.asker)

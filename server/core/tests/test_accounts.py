@@ -1,23 +1,24 @@
 from unittest.mock import patch
 
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 
-from core.models import User
+from core.models import USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH, User
 from .factories import make_user
 
 
 class UserInitialsTests(TestCase):
     def test_initials(self):
         cases = {"Jordan Rivera": "JR", "Mara": "M", "ada b c lovelace": "AL"}
-        for name, expected in cases.items():
-            self.assertEqual(make_user(name + "@x.com", name).initials, expected)
+        for i, (name, expected) in enumerate(cases.items()):
+            self.assertEqual(make_user(f"user{i}", name).initials, expected)
 
 
 class AvatarRenderTests(TestCase):
     def test_topbar_avatar_shows_initials(self):
-        make_user("jordan@example.com", "Jordan Rivera")
-        self.client.login(email="jordan@example.com", password="pw-jordan@example.com")
+        make_user("jordan", "Jordan Rivera")
+        self.client.login(username="jordan", password="pw-jordan")
         resp = self.client.get(reverse("feed"))
         self.assertContains(resp, 'class="avatar"')
         self.assertContains(resp, ">JR<")
@@ -29,7 +30,7 @@ class SignupTests(TestCase):
     def _post(self, **overrides):
         data = {
             "name": "New User",
-            "email": "new@example.com",
+            "username": "newuser",
             "password": "brave-otter-92",
             "date_of_birth": "1990-05-01",
             "home_lat": "40.74851885",
@@ -45,21 +46,28 @@ class SignupTests(TestCase):
         return self.client.post(reverse("signup"), data)
 
     def test_signup_saves_home_pick_and_linkedin(self):
-        self._post()
-        user = User.objects.get(email="new@example.com")
+        resp = self._post()
+        self.assertRedirects(resp, reverse("feed"))
+        user = User.objects.get(username="newuser")
+        self.assertIsNone(user.email)  # email is not collected at signup
         self.assertIsNotNone(user.home_point)
         self.assertEqual(user.home_place_name, self.ADDRESS)  # private full pick
         self.assertEqual(user.home_label, "Midtown South, Manhattan")  # public coarse
         self.assertEqual(user.linkedin_url, "https://linkedin.com/in/new")
         self.assertEqual(user.birth_year, 1990)
 
+    def test_signup_form_has_no_email_field(self):
+        resp = self.client.get(reverse("signup"))
+        self.assertContains(resp, 'name="username"')
+        self.assertNotContains(resp, 'name="email"')
+
     def test_signup_without_home(self):
         self._post(
-            email="nohome@example.com",
+            username="nohome",
             home_lat="", home_lon="", home_granularity="",
             home_display_name="", home_label="",
         )
-        user = User.objects.get(email="nohome@example.com")
+        user = User.objects.get(username="nohome")
         self.assertIsNone(user.home_point)
         self.assertIsNone(user.home_label)
 
@@ -68,35 +76,76 @@ class SignupTests(TestCase):
         self.assertContains(resp, "data-place-picker")  # picker present
         self.assertContains(resp, "Shown to all signed-in members")  # LinkedIn notice
 
-    def test_missing_email_renders_inline_error(self):
+    def test_missing_username_renders_inline_error(self):
         # The form is novalidate (native validation collides with Firefox autofill),
         # so a blank required field must surface as a server-rendered inline error.
         before = User.objects.count()
-        resp = self._post(email="")
+        resp = self._post(username="")
         self.assertEqual(resp.status_code, 200)  # re-rendered, not redirected
         self.assertContains(resp, "This field is required.")
         self.assertEqual(User.objects.count(), before)  # nothing created
 
+    def test_username_must_be_lowercase_alphanumeric(self):
+        for bad in ("NewUser", "new@user", "new_user", "new user", "new.user", "nëw"):
+            with self.subTest(username=bad):
+                resp = self._post(username=bad)
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, "Use only lowercase letters")
+        self.assertFalse(User.objects.exists())
 
-    def test_email_race_is_a_form_error_not_a_500(self):
-        # Simulate losing the race: the account appears after clean_email's check ran.
-        make_user("new@example.com", "Early Bird")
-        with patch("core.forms.SignupForm.clean_email", lambda form: "new@example.com"):
+    def test_username_length_bounds(self):
+        short = "a" * (USERNAME_MIN_LENGTH - 1)
+        long = "a" * (USERNAME_MAX_LENGTH + 1)
+        self.assertContains(self._post(username=short), f"at least {USERNAME_MIN_LENGTH}")
+        self.assertEqual(self._post(username=long).status_code, 200)  # rejected, re-rendered
+        self.assertFalse(User.objects.exists())
+        self._post(username="a" * USERNAME_MIN_LENGTH)
+        self.assertTrue(User.objects.filter(username="a" * USERNAME_MIN_LENGTH).exists())
+
+    def test_taken_username_rejected(self):
+        make_user("newuser", "Early Bird")
+        resp = self._post()
+        self.assertContains(resp, "That username is taken.")
+        self.assertEqual(User.objects.filter(username="newuser").count(), 1)
+
+    def test_username_race_is_a_form_error_not_a_500(self):
+        # Simulate losing the race: the account appears after clean_username's check ran.
+        make_user("newuser", "Early Bird")
+        with patch("core.forms.SignupForm.clean_username", lambda form: "newuser"):
             resp = self._post()
         self.assertEqual(resp.status_code, 200)  # re-rendered with the error
-        self.assertContains(resp, "An account with this email already exists.")
-        self.assertEqual(User.objects.filter(email="new@example.com").count(), 1)
+        self.assertContains(resp, "That username is taken.")
+        self.assertEqual(User.objects.filter(username="newuser").count(), 1)
+
+
+class UsernameInvariantTests(TestCase):
+    def test_db_rejects_invalid_username(self):
+        # The CHECK constraint is the backstop behind the form's validation.
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.filter(pk=make_user("valid1", "Val").pk).update(username="Bad@One")
+
+    def test_sign_in_ignores_case(self):
+        make_user("jordan", "Jordan Rivera")
+        resp = self.client.post(reverse("login"), {"username": "Jordan", "password": "pw-jordan"})
+        self.assertRedirects(resp, reverse("feed"))
+
+    def test_email_is_optional_and_unique_when_present(self):
+        make_user("nomail1", "No Mail")
+        make_user("nomail2", "No Mail Either")  # two NULL emails coexist
+        make_user("withmail", "Has Mail", email="Same@Example.com")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            make_user("dupmail", "Dup", email="same@example.com")  # case-insensitive clash
 
 
 class AccountMenuTests(TestCase):
     def setUp(self):
-        make_user("mia@example.com", "Mia Me")
-        self.assertTrue(self.client.login(email="mia@example.com", password="pw-mia@example.com"))
+        make_user("mia", "Mia Me")
+        self.assertTrue(self.client.login(username="mia", password="pw-mia"))
 
     def test_menu_shows_identity_and_logout(self):
         resp = self.client.get(reverse("feed"))
         self.assertContains(resp, 'id="user-menu"')
-        self.assertContains(resp, "mia@example.com")
+        self.assertContains(resp, '<div class="menu-username muted small">mia</div>')
         self.assertContains(resp, reverse("logout"))
 
     def test_logout_from_menu_still_works(self):

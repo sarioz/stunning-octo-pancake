@@ -12,7 +12,7 @@ from .factories import make_user
 
 
 def _login(client, user):
-    assert client.login(email=user.email, password="pw-" + user.email)
+    assert client.login(username=user.username, password="pw-" + user.username)
 
 
 def _for_update_count(ctx):
@@ -25,8 +25,8 @@ class TransitionsLockRowsTests(TestCase):
     inside TestCase's wrapping transaction; asserting the lock is taken guards the fix.)"""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hal Helper")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hal Helper")
         self.solid = Solid.objects.create(
             asker=self.asker, description="Move a couch", location_mode=LocationMode.REMOTE
         )
@@ -72,9 +72,9 @@ class TransitionsLockRowsTests(TestCase):
 
 class SecondChooseRejectedTests(TestCase):
     def test_choosing_a_second_bid_is_rejected(self):
-        asker = make_user("asker@example.com", "Ada Asker")
-        first = make_user("first@example.com", "Fay First")
-        second = make_user("second@example.com", "Sid Second")
+        asker = make_user("asker", "Ada Asker")
+        first = make_user("first", "Fay First")
+        second = make_user("second", "Sid Second")
         solid = Solid.objects.create(
             asker=asker, description="Walk my dog", location_mode=LocationMode.REMOTE
         )
@@ -94,8 +94,8 @@ class StaleObjectRecheckTests(TestCase):
     shape of a lost race) can't clobber a transition that already happened."""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hal Helper")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hal Helper")
         self.solid = Solid.objects.create(
             asker=self.asker, description="Move a couch", location_mode=LocationMode.REMOTE
         )
@@ -126,8 +126,8 @@ class LapsedAskTests(TestCase):
     bids, and the asker can't choose one — behavior mustn't hinge on sweep timing."""
 
     def setUp(self):
-        self.asker = make_user("asker@example.com", "Ada Asker")
-        self.helper = make_user("helper@example.com", "Hal Helper")
+        self.asker = make_user("asker", "Ada Asker")
+        self.helper = make_user("helper", "Hal Helper")
         self.solid = Solid.objects.create(
             asker=self.asker, description="Water my plants", location_mode=LocationMode.REMOTE,
             expires_at=timezone.now() - timedelta(hours=1),
