@@ -39,14 +39,13 @@ class SignupTests(TestCase):
             "home_granularity": "neighborhood",
             "home_display_name": self.ADDRESS,
             "home_label": "Midtown South, Manhattan",
-            "linkedin_url": "https://linkedin.com/in/new",
             "agree_18": "on",
             "agree_no_money": "on",
         }
         data.update(overrides)
         return self.client.post(reverse("signup"), data)
 
-    def test_signup_saves_home_pick_and_linkedin(self):
+    def test_signup_saves_home_pick(self):
         resp = self._post()
         self.assertRedirects(resp, reverse("feed"))
         user = User.objects.get(username="newuser")
@@ -54,7 +53,6 @@ class SignupTests(TestCase):
         self.assertIsNotNone(user.home_point)
         self.assertEqual(user.home_place_name, self.ADDRESS)  # private full pick
         self.assertEqual(user.home_label, "Midtown South, Manhattan")  # public coarse
-        self.assertEqual(user.linkedin_url, "https://linkedin.com/in/new")
         self.assertEqual(user.birth_year, 1990)
 
     def test_signup_encourages_real_name_and_warns_it_is_permanent(self):
@@ -99,10 +97,10 @@ class SignupTests(TestCase):
         self.assertIsNone(user.home_point)
         self.assertIsNone(user.home_label)
 
-    def test_signup_shows_home_picker_and_visibility_notice(self):
+    def test_signup_shows_home_picker_and_no_linkedin(self):
         resp = self.client.get(reverse("signup"))
         self.assertContains(resp, "data-place-picker")  # picker present
-        self.assertContains(resp, "Shown to all signed-in members")  # LinkedIn notice
+        self.assertNotContains(resp, "LinkedIn")  # dropped: unverifiable, impersonation risk
 
     def test_missing_username_renders_inline_error(self):
         # The form is novalidate (native validation collides with Firefox autofill),

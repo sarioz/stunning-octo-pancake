@@ -117,11 +117,6 @@ class SignupForm(HomePickerMixin, forms.Form):
         widget=forms.DateInput(attrs={"type": "date"}),
         help_text="You must be 18 or older. We keep only your birth year.",
     )
-    linkedin_url = forms.URLField(
-        required=False,
-        label="LinkedIn URL (optional)",  # match the home field's "(optional)" label
-        help_text="Shown to all signed-in members.",
-    )
     agree_18 = forms.BooleanField(required=True, label="I confirm I am 18 or older.")
     agree_no_money = forms.BooleanField(
         required=True, label="I understand no money changes hands on Solid."
@@ -178,7 +173,6 @@ class SignupForm(HomePickerMixin, forms.Form):
             birth_year=data["date_of_birth"].year,
             adult_verified_at=timezone.now(),
             no_money_agreed_at=timezone.now(),
-            linkedin_url=data.get("linkedin_url") or None,
         )
         self.apply_home(user)  # optional home pick → home_point + coarse home_label
         user.save()
@@ -186,18 +180,16 @@ class SignupForm(HomePickerMixin, forms.Form):
 
 
 class EditProfileForm(HomePickerMixin, forms.ModelForm):
-    # The display name is deliberately absent: it's set once at signup and changeable only by
-    # an admin (Django admin), since it's most of how members recognize each other.
+    # Only the home location is self-editable. The display name is deliberately absent: it's
+    # set once at signup and changeable only by an admin (Django admin), since it's most of how
+    # members recognize each other.
     class Meta:
         model = User
-        fields = ["linkedin_url"]
-        labels = {"linkedin_url": "LinkedIn URL"}
-        help_texts = {"linkedin_url": "Optional. Shown on your public profile."}
+        fields = []
 
     def save(self, commit=True):
         user = super().save(commit=False)
         self.apply_home(user)
-        user.linkedin_url = user.linkedin_url or None
         if commit:
             user.save()
         return user

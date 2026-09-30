@@ -66,7 +66,7 @@ Endpoints marked **🔒 step-up** require the password to be re-proven even with
 ## Auth & session
 
 ### `POST /auth/signup` → `201`
-Body: `name`, `username`, `password`, `date_of_birth`, `agree_18` (must be true), `agree_no_money` (must be true); optional `linkedin_url`, `home` (place → `home_point`/`home_place_name`/`home_granularity`, server derives `home_label`).
+Body: `name`, `username`, `password`, `date_of_birth`, `agree_18` (must be true), `agree_no_money` (must be true); optional `home` (place → `home_point`/`home_place_name`/`home_granularity`, server derives `home_label`).
 Rules: reject if `date_of_birth` implies age < 18 (`400`); **the exact date is then discarded — only `birth_year` + `adult_verified_at` are persisted** (see data model). Both agreements required. `username` must be lowercase letters and digits only (never an `@`), within `USERNAME_MIN_LENGTH`..`USERNAME_MAX_LENGTH`, and unique (`409` if taken); it is private and immutable. **No email is collected at signup** — it can be added later, optionally (flow deferred; see below). Creates the user and opens a session (sets `sid`).
 *Planned (invite-only launch):* signup will additionally require a valid `invite_code` — see Deferred → Invites.
 
@@ -91,10 +91,10 @@ The authenticated user's **full** record (private view): profile + `username`/`e
 ## Users & profile
 
 ### `GET /users/{id}` → `200`
-**Public** profile only: `name`, `home_label`, `linkedin_url`, and history stats (completed count/hours, resolved-as-asker count/hours, live open/in_progress counts — from the data-model derived queries). Never `username`/`email`/`birth_year`/precise location — the username is a private sign-in handle; others identify a member by name + location. Deactivated users → `404`.
+**Public** profile only: `name`, `home_label`, and history stats (completed count/hours, resolved-as-asker count/hours, live open/in_progress counts — from the data-model derived queries). Never `username`/`email`/`birth_year`/precise location — the username is a private sign-in handle; others identify a member by name + location. Deactivated users → `404`.
 
 ### `PATCH /me` → `200`
-Update `linkedin_url` and/or `home` (send a place; server re-derives `home_label`, stores private point). Partial. **`name` is not editable** — it's set at signup (where users are encouraged to use their real name and told it can't be changed later) and changeable only by an admin — an out-of-band path the UI deliberately doesn't advertise — since name + location is how members recognize each other.
+Update `home` (send a place; server re-derives `home_label`, stores private point). Partial. **`name` is not editable** — it's set at signup (where users are encouraged to use their real name and told it can't be changed later) and changeable only by an admin — an out-of-band path the UI deliberately doesn't advertise — since name + location is how members recognize each other.
 
 ### `PATCH /me/password` → `200` · 🔒 step-up
 Body: `old_password`, `new_password`. Verifies the old password, validates the new one, and **revokes the user's other sessions** while keeping the current one. *Implemented:* changing the password rotates Django's session-auth hash, which invalidates every other session on its next request; `update_session_auth_hash` re-primes the current session.

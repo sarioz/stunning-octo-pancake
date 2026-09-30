@@ -73,7 +73,8 @@ CREATE TABLE users (
   email_verified_at  timestamptz,                   -- null until verified
   password_hash      text        NOT NULL,          -- argon2id / bcrypt
 
-  linkedin_url       text,                           -- public, optional (identity signal)
+  -- (No LinkedIn URL: dropped 2026-09-30 — unverifiable, so it lent impersonators borrowed
+  --  credibility and could expose an employer; revisit only with LinkedIn-attested verification.)
 
   -- Location: PRIVATE precise (matching) vs PUBLIC coarse (display)
   home_point         geography(Point, 4326),         -- PRIVATE: precise coords, never surfaced

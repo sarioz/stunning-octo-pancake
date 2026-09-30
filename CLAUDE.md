@@ -23,7 +23,7 @@ A web app (web-only initially) for asking friends/strangers for a "solid" — a 
 
 ## Domain model
 
-**User** — authenticated, minimal profile: optional home location/area (free-text region like "The Greater New York Area", LinkedIn-style, used for filtering) and optional public LinkedIn profile URL. Identity shown to others is essentially name + location.
+**User** — authenticated, minimal profile: optional home location/area (free-text region like "The Greater New York Area", LinkedIn-style, used for filtering). Identity shown to others is essentially name + location. (The spec's optional LinkedIn URL was deliberately dropped — unverifiable, an impersonation vector; see `design/data-model.md`.)
 
 **Solid** — an ask posted by a user. A solid maps to **one continuous time block**, not a series of sessions/recurring help (the size and actual-time-spent are single durations). Fields include:
 - description of the favor

@@ -77,17 +77,16 @@ class ProfileEditTests(TestCase):
             "home_granularity": "neighborhood",
             "home_display_name": self.ADDRESS,
             "home_label": "Midtown South, Manhattan",
-            "linkedin_url": "",
         }
         data.update(overrides)
         return self.client.post(reverse("edit_profile"), data)
 
     def test_name_cannot_be_changed_from_edit_profile(self):
         # Name is signup-only; a smuggled "name" field is ignored, the rest still saves.
-        self._post(name="Someone Else", linkedin_url="https://linkedin.com/in/uma")
+        self._post(name="Someone Else")
         self.user.refresh_from_db()
         self.assertEqual(self.user.name, "Uma User")
-        self.assertEqual(self.user.linkedin_url, "https://linkedin.com/in/uma")
+        self.assertIsNotNone(self.user.home_point)  # the rest of the form still saved
 
     def test_edit_page_shows_name_read_only(self):
         resp = self.client.get(reverse("edit_profile"))
@@ -97,7 +96,7 @@ class ProfileEditTests(TestCase):
         self.assertNotContains(resp, "contact an admin")  # don't invite admin requests
 
     def test_valid_pick_sets_point_and_derived_fields(self):
-        self._post(linkedin_url="https://linkedin.com/in/uma")
+        self._post()
         self.user.refresh_from_db()
         self.assertIsNotNone(self.user.home_point)
         self.assertAlmostEqual(self.user.home_point.y, 40.74851885, places=4)  # lat
@@ -105,7 +104,6 @@ class ProfileEditTests(TestCase):
         self.assertEqual(self.user.home_place_name, self.ADDRESS)  # private, full pick
         self.assertEqual(self.user.home_granularity, "neighborhood")
         self.assertEqual(self.user.home_label, "Midtown South, Manhattan")  # public coarse
-        self.assertEqual(self.user.linkedin_url, "https://linkedin.com/in/uma")
 
     def test_profile_shows_public_label_not_exact_address(self):
         self._post()

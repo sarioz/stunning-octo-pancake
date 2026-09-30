@@ -87,7 +87,6 @@ class User(AbstractBaseUser, PermissionsMixin):
     email = models.EmailField(unique=True, null=True, blank=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
 
-    linkedin_url = models.URLField(null=True, blank=True)  # public, optional
 
     # Location: PRIVATE precise point (matching) vs PUBLIC coarse label (display)
     home_point = models.PointField(geography=True, null=True, blank=True)  # PRIVATE

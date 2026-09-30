@@ -18,9 +18,6 @@
 
     {% include "_place_picker.html" with prefix="home" label="Home address or neighborhood (optional)" picker=home_picker allow_addresses=True help_text="Optional — an exact address, or just your neighborhood if the address doesn't come up in the search suggestions. Others see only a neighborhood-level label (e.g. “Chelsea, Manhattan”); your precise location stays private and is used only to find solids near you." %}
 
-    <p>{{ form.linkedin_url.label_tag }} {{ form.linkedin_url }}<br>
-      <span class="muted small">{{ form.linkedin_url.help_text }}</span>{{ form.linkedin_url.errors }}</p>
-
     <div class="check">{{ form.agree_18 }} {{ form.agree_18.label_tag }}</div>{{ form.agree_18.errors }}
     <div class="check">{{ form.agree_no_money }} {{ form.agree_no_money.label_tag }}</div>{{ form.agree_no_money.errors }}
 

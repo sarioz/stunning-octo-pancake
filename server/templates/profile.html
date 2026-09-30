@@ -9,7 +9,6 @@
     <div>
       <h1 style="font-size:24px; margin:0;">{{ person.name }}{% if is_self %} <span class="muted small">(you)</span>{% endif %}</h1>
       {% if person.home_label %}<div class="muted">{{ person.home_label }}</div>{% endif %}
-      {% if person.linkedin_url %}<a class="small" href="{{ person.linkedin_url }}" target="_blank" rel="noopener noreferrer">🔗 {{ person.linkedin_url }}</a>{% endif %}
     </div>
   </div>
   {% if is_self %}
@@ -65,5 +64,5 @@
   </div>
 </div>
 
-<p class="muted small">Profiles are public to signed-in members. Home area and LinkedIn show only if provided.</p>
+<p class="muted small">Profiles are public to signed-in members. Home area shows only if provided.</p>
 {% endblock %}
