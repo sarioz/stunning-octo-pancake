@@ -44,7 +44,10 @@ to award prematurely or let drift:
 1. A **"Your Collection" section on the profile** ("Solids" is overloaded — it's the favor too;
    "Platonic solids" lives in the subtitle where the word is unambiguous) — the five shapes,
    full-color when earned and greyscale otherwise, each labelled with what it represents. *[built]*
-2. A **"tetrahedron moment"** at signup — a small welcome flourish. *[planned]*
+2. A **"tetrahedron moment"** at signup — a small welcome flourish. *[built]* Signup redirects
+   once to `/welcome/`: the tetrahedron shown large and **still** (no animation, by choice),
+   a first-name greeting, one line on the five firsts (no counter or progress), a primary
+   **Ask for a solid →** and a secondary **Browse the feed**, plus a link to the collection.
 3. A gentle **toast** when a new solid is earned. *[planned]*
 
 Rendering uses **CC0 Platonic-solids artwork** from Wikimedia Commons (public domain —

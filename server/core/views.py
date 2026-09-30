@@ -93,11 +93,20 @@ def signup(request):
                 form.add_error("username", "That username is taken.")
             else:
                 login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-                return redirect("feed")
+                return redirect("welcome")  # the one-time "tetrahedron moment"
         home_picker = _picker_from_post(request.POST, "home")
     else:
         form = SignupForm()
     return render(request, "signup.html", {"form": form, "home_picker": home_picker})
+
+
+@login_required
+def welcome(request):
+    """The "tetrahedron moment": the acknowledgment after signup (create-style actions get
+    one — see DECISIONS.md). Joining earns the first Platonic solid; the page names it, says
+    there are five firsts to collect (no counter or progress — see design/platonic-solids.md),
+    and leads with asking for help. Signup redirects here once; revisiting is harmless."""
+    return render(request, "welcome.html")
 
 
 def _client_ip(request):

@@ -47,7 +47,7 @@ class SignupTests(TestCase):
 
     def test_signup_saves_home_pick(self):
         resp = self._post()
-        self.assertRedirects(resp, reverse("feed"))
+        self.assertRedirects(resp, reverse("welcome"))  # the tetrahedron moment
         user = User.objects.get(username="newuser")
         self.assertIsNone(user.email)  # email is not collected at signup
         self.assertIsNotNone(user.home_point)

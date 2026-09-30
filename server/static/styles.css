@@ -103,6 +103,10 @@ a.card:hover { border-color: var(--accent); }
 .solid-badge.earned .cap { color: var(--ink); font-weight: 700; }
 .solid-badge.locked .solid-svg { filter: grayscale(1); opacity: .4; }
 .solid-badge.locked .cap { color: var(--muted); }
+/* Welcome page ("tetrahedron moment"): one large, still shape. */
+.welcome { text-align: center; }
+.welcome .solid-svg { width: 132px; height: 132px; display: block; margin: 8px auto 18px; }
+.welcome .row { justify-content: center; }
 .row { display: flex; gap: 12px; align-items: center; }
 .spread { justify-content: space-between; }
 .muted { color: var(--muted); font-size: 14px; }

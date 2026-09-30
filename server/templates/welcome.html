@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Welcome · Solid{% endblock %}
+{% block content %}
+<div class="card welcome" style="max-width:560px; margin:0 auto;">
+  {% include "_solid_icon.html" with key="tetrahedron" %}
+  <h1>Welcome, {{ user.name.split.0 }}.</h1>
+  <p class="sub">You've earned your first solid: the <b>tetrahedron</b>, for joining.</p>
+  <p>There are five to collect, one for each first: offering help, asking for help, helping
+  someone, and being helped. No rush, and no scoreboard. They turn up as you go.</p>
+  <div class="row" style="gap:10px; margin-top:22px;">
+    <a class="btn big" href="{% url 'new_solid' %}">Ask for a solid →</a>
+    <a class="btn grey" href="{% url 'feed' %}">Browse the feed</a>
+  </div>
+  <p class="muted small" style="margin-top:18px;"><a href="{% url 'profile' user.id %}">See your collection</a></p>
+</div>
+{% endblock %}
