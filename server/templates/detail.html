@@ -49,7 +49,8 @@
       <p class="muted">Record the actual time spent in whole hours, then close this out. This can't be undone.</p>
       <form method="post" action="{% url 'resolve_solid' solid.id %}">{% csrf_token %}
         <label for="id_actual_hours">Actual hours</label>
-        <input type="number" step="1" min="1" inputmode="numeric" name="actual_hours" id="id_actual_hours" required>
+        <input type="number" step="1" min="1" inputmode="numeric" name="actual_hours" id="id_actual_hours" required{% if solid.size_hours %} value="{{ solid.size_hours }}"{% endif %}>
+        {% if solid.size_hours %}<span class="muted small">Pre-filled from your {{ solid.size_hours }}h estimate — change it if the actual time differed.</span>{% endif %}
         <button class="btn green" type="submit">Mark resolved</button>
       </form>
     </div>

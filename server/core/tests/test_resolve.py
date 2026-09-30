@@ -88,6 +88,22 @@ class ResolveFlowTests(TestCase):
         self.assertContains(resp, 'name="actual_hours"')
         self.assertContains(resp, 'step="1" min="1"')
 
+    def test_actual_hours_prefilled_from_size_estimate(self):
+        Solid.objects.filter(pk=self.solid.pk).update(size_hours=3)
+        self.move_in_progress()
+        resp = self.client.get(reverse("solid_detail", args=[self.solid.id]))
+        self.assertContains(resp, 'id="id_actual_hours" required value="3"')
+        self.assertContains(resp, "Pre-filled from your 3h estimate")
+        self.resolve("5")  # still tweakable: the submitted value wins
+        self.solid.refresh_from_db()
+        self.assertEqual(self.solid.actual_hours, 5)
+
+    def test_actual_hours_blank_without_size_estimate(self):
+        self.move_in_progress()  # the fixture solid has no size estimate
+        resp = self.client.get(reverse("solid_detail", args=[self.solid.id]))
+        self.assertContains(resp, 'id="id_actual_hours" required>')
+        self.assertNotContains(resp, "Pre-filled from")
+
     def test_resolved_is_terminal(self):
         self.move_in_progress()
         self.resolve("3")
