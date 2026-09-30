@@ -2,7 +2,7 @@ I want to create a new app, initially web-only. The aim of the app is to provide
 
 In the following, a "user" means an authenticated user. Every user of this app must be at least 18 years old for safety reasons, since many uses of it would entail people coming together in the real world.
 
-Users have minimal profiles. They can provide a home location / area similarly to LinkedIn (e.g., "The Greater New York Area"), which can be useful for filtering. They can optionally share their public LinkedIn profile URL.
+Users have minimal profiles. They can provide a home location / area similarly to LinkedIn (e.g., "The Greater New York Area"), which can be useful for filtering.
 
 The UX should be designed in such a way as to normalize asking for a "solid". Since I am not a designer, I am not 100% sure about the implications of this at this point, but in my opinion this is something that a lot of social media platforms today don't do.
 

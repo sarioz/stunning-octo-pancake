@@ -394,6 +394,9 @@ class ReportReason(models.TextChoices):
     HARASSMENT = "harassment", "Harassment or abuse"
     SPAM = "spam", "Spam"
     INAPPROPRIATE = "inappropriate", "Inappropriate content"
+    # Names are real and permanent and there's no verified identity link, so passing yourself
+    # off as another (real) person is a first-class violation worth its own triage bucket.
+    IMPERSONATION = "impersonation", "Pretending to be someone else"
     # "No money changes hands" is a hard product constraint, so money in either direction
     # is a first-class violation, not generic "inappropriate."
     PAYMENT_ASK = "payment_solicitation", "Asking for money"

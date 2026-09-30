@@ -212,6 +212,18 @@ class ReportTests(TestCase):
         self.assertContains(resp, "Offering money")  # money in either direction
         self.assertNotContains(resp, "---------")  # no auto blank radio option
 
+    def test_impersonation_is_a_report_reason(self):
+        self._login_reporter()
+        resp = self.client.get(reverse("report_user", args=[self.subject.id]))
+        self.assertContains(resp, "Pretending to be someone else")
+        self.client.post(
+            reverse("report_user", args=[self.subject.id]),
+            {"reason": ReportReason.IMPERSONATION, "details": "Uses my friend's name"},
+        )
+        r = Report.objects.get()
+        self.assertEqual(r.reason, ReportReason.IMPERSONATION)
+        self.assertEqual(r.reported_user_id, self.subject.id)
+
     def test_report_user_no_context(self):
         self._login_reporter()
         resp = self.client.post(

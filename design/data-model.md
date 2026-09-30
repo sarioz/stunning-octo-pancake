@@ -311,6 +311,7 @@ A report is always **against a person** (`reported_user_id`, non-null), optional
 ```sql
 CREATE TYPE report_reason AS ENUM (
   'harassment', 'spam', 'inappropriate',
+  'impersonation',                           -- passing yourself off as another (real) person
   'payment_solicitation', 'payment_offer',   -- money in either direction violates the no-money rule
   'safety', 'other'
 );
