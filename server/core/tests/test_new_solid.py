@@ -78,7 +78,7 @@ class NewSolidLocationTests(TestCase):
         self.assertRedirects(resp, reverse("feed"))
         solid = Solid.objects.get(asker=self.user)
         self.assertEqual(solid.location_label, "Midtown South, Manhattan")  # public coarse
-        self.assertEqual(solid.location_precise_note, precise)  # private, chosen-helper only
+        self.assertEqual(solid.location_precise_note, precise)  # private, asker-only until shared
         self.assertIsNotNone(solid.location_point)
 
     def test_in_person_without_location_is_rejected(self):

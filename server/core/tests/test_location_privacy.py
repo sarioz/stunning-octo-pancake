@@ -9,8 +9,8 @@ PRECISE = "365, 5th Avenue, Midtown South, Manhattan, New York, New York, 10016,
 
 
 class PreciseLocationVisibilityTests(TestCase):
-    """The exact start address is private: only the asker and the chosen helper
-    see it; everyone else sees the coarse public label."""
+    """The exact start address is private to the asker — even the chosen helper sees only
+    the coarse public label until the asker shares it in the conversation."""
 
     def setUp(self):
         self.asker = make_user("asker@example.com", "Ada Asker")

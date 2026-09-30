@@ -271,7 +271,8 @@ class SolidForm(forms.ModelForm):
             solid.location_point = self._location_point
             solid.location_label = self.cleaned_data.get("location_label") or None
             solid.location_granularity = self.cleaned_data.get("location_granularity") or None
-            # The full precise address stays private — revealed only to the chosen helper.
+            # The full precise address stays private to the asker, who shares it with the chosen
+            # helper in the conversation when ready (see core.views.share_location).
             solid.location_precise_note = self.cleaned_data.get("location_display_name") or None
         else:
             solid.location_point = None
