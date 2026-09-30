@@ -12,6 +12,7 @@
     <p>{{ form.username.label_tag }} {{ form.username }}<br>
       <span class="muted small">{{ form.username.help_text }}</span>{{ form.username.errors }}</p>
     <p>{{ form.password.label_tag }} {{ form.password }}{{ form.password.errors }}</p>
+    <ul class="muted small rules">{% for rule in form.password_rules %}<li>{{ rule }}</li>{% endfor %}</ul>
     <p>{{ form.date_of_birth.label_tag }} {{ form.date_of_birth }}<br>
       <span class="muted small">{{ form.date_of_birth.help_text }}</span>{{ form.date_of_birth.errors }}</p>
 

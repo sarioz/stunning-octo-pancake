@@ -107,6 +107,7 @@ a.card:hover { border-color: var(--accent); }
 .spread { justify-content: space-between; }
 .muted { color: var(--muted); font-size: 14px; }
 .small { font-size: 13px; }
+ul.rules { margin: -6px 0 12px; padding-left: 20px; }
 .warn { color: var(--amber); font-weight: 600; }
 
 /* Buttons */

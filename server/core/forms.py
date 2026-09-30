@@ -4,7 +4,10 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
-from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.password_validation import (
+    password_validators_help_texts,
+    validate_password,
+)
 from django.contrib.gis.geos import Point
 from django.utils import timezone
 
@@ -106,7 +109,8 @@ class SignupForm(HomePickerMixin, forms.Form):
         ),
     )
     password = forms.CharField(
-        min_length=8,
+        # No field-level min_length: the length rule lives in AUTH_PASSWORD_VALIDATORS, and
+        # the rules shown on the page are generated from those validators (password_rules).
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
     )
     date_of_birth = forms.DateField(
@@ -146,9 +150,22 @@ class SignupForm(HomePickerMixin, forms.Form):
             raise forms.ValidationError("You must be at least 18 to use Solid.")
         return dob
 
+    @property
+    def password_rules(self):
+        """The password policy, shown up front — generated from the configured validators so
+        the displayed rules can't drift from the enforced ones."""
+        return password_validators_help_texts()
+
     def clean_password(self):
         pw = self.cleaned_data["password"]
-        validate_password(pw)
+        # Validate against an unsaved user carrying the fields entered above (they're cleaned
+        # first — field order), so the "too similar to your personal information" rule can
+        # actually compare against the name and username.
+        candidate = User(
+            username=self.cleaned_data.get("username") or "",
+            name=self.cleaned_data.get("name") or "",
+        )
+        validate_password(pw, user=candidate)
         return pw
 
     def save(self):

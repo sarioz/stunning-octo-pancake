@@ -1,3 +1,4 @@
+import html
 from unittest.mock import patch
 
 from django.db import IntegrityError, transaction
@@ -61,6 +62,27 @@ class SignupTests(TestCase):
         self.assertContains(resp, "use your real name")
         self.assertContains(resp, "be able to change it later.")
         self.assertNotContains(resp, "contacting an admin")  # don't invite admin requests
+
+    def test_password_rules_shown_up_front(self):
+        # Before any submission, the page lists every configured password rule.
+        from django.contrib.auth.password_validation import password_validators_help_texts
+
+        resp = self.client.get(reverse("signup"))
+        rules = password_validators_help_texts()
+        self.assertTrue(rules)
+        for rule in rules:
+            self.assertContains(resp, html.escape(rule))
+
+    def test_password_too_similar_to_name_or_username_rejected(self):
+        # The "personal information" rule must actually compare against what was entered.
+        for field, pw in (("username", "riverajordan1"), ("name", "jordanrivera")):
+            with self.subTest(field=field):
+                resp = self._post(
+                    name="Jordan Rivera", username="riverajordan1", password=pw
+                )
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, "too similar")
+        self.assertFalse(User.objects.exists())
 
     def test_signup_form_has_no_email_field(self):
         resp = self.client.get(reverse("signup"))
