@@ -17,23 +17,34 @@
 
 <div class="wrap narrow">
   <h1>Create your account</h1>
-  <p class="sub">Minimal profile: just your name and email — plus two agreements everyone here makes.</p>
+  <p class="sub">Minimal profile: just your name and a username to sign in with — plus two agreements everyone here makes. 18+ only; we keep just your birth year.</p>
 
   <div class="card">
     <h3>The basics</h3>
-    <label>Name <span class="muted small">(required)</span></label>
+    <label>Your name <span class="muted small">(required)</span></label>
     <input type="text" placeholder="Jordan Rivera">
+    <div class="hint">Please use your real name — it's how the people you help, and who help you, will know you. You won't be able to change it later.</div>
 
-    <label>Email <span class="muted small">(required)</span></label>
-    <input type="text" placeholder="you@example.com">
+    <label>Username <span class="muted small">(required)</span></label>
+    <input type="text" placeholder="jordanrivera" autocapitalize="none" spellcheck="false">
+    <div class="hint">Lowercase letters and numbers only. It's how you sign in — private, never shown to others — and it can't be changed later.</div>
 
-    <label>Home area <span class="muted small">(optional)</span></label>
-    <input type="text" placeholder="The Greater New York Area">
-    <div class="hint">A broad region, LinkedIn-style. Used to filter solids near you — never your exact address.</div>
+    <label>Password <span class="muted small">(required)</span></label>
+    <input type="password" placeholder="••••••••">
+    <ul class="hint" style="margin:6px 0 0; padding-left:20px;">
+      <li>Your password can't be too similar to your other personal information.</li>
+      <li>Your password must contain at least 8 characters.</li>
+      <li>Your password can't be a commonly used password.</li>
+      <li>Your password can't be entirely numeric.</li>
+    </ul>
 
-    <label>Public LinkedIn URL <span class="muted small">(optional)</span></label>
-    <input type="url" placeholder="https://www.linkedin.com/in/…">
-    <div class="hint">Helps others trust who they're meeting. Shown on your profile if provided.</div>
+    <label>Date of birth <span class="muted small">(required)</span></label>
+    <input type="date">
+    <div class="hint">You must be 18 or older. We keep only your birth year.</div>
+
+    <label>Home address or neighborhood <span class="muted small">(optional)</span></label>
+    <input type="text" placeholder="Start typing an address or neighborhood…">
+    <div class="hint">Others see only a neighborhood-level label (e.g. "Chelsea, Manhattan"); your precise location stays private and is used only to find solids near you.</div>
   </div>
 
   <div class="card">
@@ -51,7 +62,7 @@
   <a class="btn big" href="feed.html">Create account →</a>
   <span class="muted small" style="margin-left:12px;">Already have one? <a href="feed.html">Sign in</a></span>
 
-  <p class="transition-note"><b>Transition:</b> name, email, and both checkboxes are required to enable "Create account". On success → <a href="feed.html">Feed</a>. From the Feed a brand-new user is nudged toward <a href="new.html">Ask for a solid</a>.</p>
+  <p class="transition-note"><b>Transition:</b> name, username, password, date of birth, and both checkboxes are required to create the account — no email is asked for (one can be added later, optionally). The password rules are listed up front, before submitting. On success → <a href="feed.html">Feed</a>. From the Feed a brand-new user is nudged toward <a href="new.html">Ask for a solid</a>.</p>
 </div>
 </body>
 </html>
