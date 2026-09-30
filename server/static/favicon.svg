@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Solid's favicon: a flat two-tone tetrahedron (the "you joined" solid), in the brand
+       orange and blue. Drawn for legibility at 16px: no outlines, two visible faces. -->
+  <polygon points="16,2 2,26 19,30" fill="#F58426"/>
+  <polygon points="16,2 19,30 30,23" fill="#006BB6"/>
+</svg>

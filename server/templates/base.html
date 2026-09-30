@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Solid{% endblock %}</title>
 <link rel="stylesheet" href="{% static 'styles.css' %}">
+{# Favicon: the two-tone tetrahedron. The SVG shows an unread dot when there are unread notifications, and the bell poll below keeps it current. #}
+<link rel="icon" type="image/svg+xml" id="favicon"
+      href="{% if notification_unread_count %}{% static 'favicon-unread.svg' %}{% else %}{% static 'favicon.svg' %}{% endif %}"
+      data-plain="{% static 'favicon.svg' %}" data-unread="{% static 'favicon-unread.svg' %}">
+<link rel="icon" type="image/png" sizes="32x32" href="{% static 'favicon-32.png' %}">
+<link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
 </head>
 <body>
 <div class="topbar">
@@ -77,7 +83,10 @@
   const url = link.dataset.countUrl;
   const intervalMs = parseInt(link.dataset.pollMs, 10);
   if (!intervalMs) return;  // no valid server-set interval → don't poll (load-time badge still stands)
+  const favicon = document.getElementById("favicon");
   function render(count) {
+    // Mirror the badge on the tab icon, so a background tab shows there's something new.
+    if (favicon) favicon.href = count > 0 ? favicon.dataset.unread : favicon.dataset.plain;
     let badge = link.querySelector(".notif-badge");
     if (count > 0) {
       if (!badge) {

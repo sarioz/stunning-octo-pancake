@@ -50,6 +50,12 @@ to award prematurely or let drift:
    **Ask for a solid →** and a secondary **Browse the feed**, plus a link to the collection.
 3. A gentle **toast** when a new solid is earned. *[planned]*
 
+**Favicon.** The app's tab icon is a flat, two-tone tetrahedron (brand orange + blue, no
+outlines) drawn for legibility at 16px (`static/favicon.svg`, with PNG and Apple touch icon
+fallbacks); the detailed CC0 art blurs at that size. A variant with a red dot
+(`favicon-unread.svg`) is swapped in while the user has unread notifications, driven by the
+existing nav-bell poll, so a background tab shows there's something new.
+
 Rendering uses **CC0 Platonic-solids artwork** from Wikimedia Commons (public domain —
 `File:Platonic_Solids_Transparent.svg`), split into per-solid static SVGs at
 `static/solids/<name>.svg`. Earned shapes show in full color; not-yet ones are greyscale +

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- favicon.svg plus an unread-notifications dot (swapped in by base.html's bell poll). -->
+  <polygon points="16,2 2,26 19,30" fill="#F58426"/>
+  <polygon points="16,2 19,30 30,23" fill="#006BB6"/>
+  <circle cx="25" cy="8" r="7" fill="#ffffff"/>
+  <circle cx="25" cy="8" r="5.5" fill="#D93025"/>
+</svg>
