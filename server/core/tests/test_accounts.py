@@ -59,7 +59,8 @@ class SignupTests(TestCase):
     def test_signup_encourages_real_name_and_warns_it_is_permanent(self):
         resp = self.client.get(reverse("signup"))
         self.assertContains(resp, "use your real name")
-        self.assertContains(resp, "change it later except by contacting an admin")
+        self.assertContains(resp, "be able to change it later.")
+        self.assertNotContains(resp, "contacting an admin")  # don't invite admin requests
 
     def test_signup_form_has_no_email_field(self):
         resp = self.client.get(reverse("signup"))

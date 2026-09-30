@@ -85,7 +85,7 @@ class SignupForm(HomePickerMixin, forms.Form):
         label="Your name",
         help_text=(
             "Please use your real name — it's how the people you help, and who help you, "
-            "will know you. You won't be able to change it later except by contacting an admin."
+            "will know you. You won't be able to change it later."
         ),
         widget=forms.TextInput(attrs={"autocomplete": "name"}),
     )

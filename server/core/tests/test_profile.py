@@ -89,11 +89,12 @@ class ProfileEditTests(TestCase):
         self.assertEqual(self.user.name, "Uma User")
         self.assertEqual(self.user.linkedin_url, "https://linkedin.com/in/uma")
 
-    def test_edit_page_shows_name_read_only_with_admin_note(self):
+    def test_edit_page_shows_name_read_only(self):
         resp = self.client.get(reverse("edit_profile"))
         self.assertContains(resp, "Uma User")
         self.assertNotContains(resp, 'name="name"')  # no input for it
-        self.assertContains(resp, "contact an admin")
+        self.assertContains(resp, "Your name can't be changed.")
+        self.assertNotContains(resp, "contact an admin")  # don't invite admin requests
 
     def test_valid_pick_sets_point_and_derived_fields(self):
         self._post(linkedin_url="https://linkedin.com/in/uma")
