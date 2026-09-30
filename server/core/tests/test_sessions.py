@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -139,3 +139,36 @@ class RevocationTests(TestCase):
         self.assertEqual(Session.objects.filter(user=self.user).count(), 1)
         self.assertEqual(self.a.get(reverse("feed")).status_code, 200)
         self.assertIn(reverse("login"), self.b.get(reverse("feed")).url)
+
+
+class ClientIpAuditTests(TestCase):
+    """The session's audit ip must not be spoofable via X-Forwarded-For, and a malformed
+    header must never break login (the column is inet)."""
+
+    def setUp(self):
+        self.user = make_user("me@example.com", "Mel Member")
+
+    def _login_with(self, **headers):
+        client = Client(**headers)
+        resp = _login(client, self.user)
+        raw = client.cookies["sessionid"].value
+        return resp, Session.objects.get(session_key=hash_key(raw))
+
+    @override_settings(BEHIND_TLS_PROXY=False)
+    def test_forwarded_for_ignored_without_a_proxy(self):
+        _, row = self._login_with(HTTP_X_FORWARDED_FOR="6.6.6.6", REMOTE_ADDR="10.0.0.5")
+        self.assertEqual(row.ip, "10.0.0.5")
+
+    @override_settings(BEHIND_TLS_PROXY=True)
+    def test_behind_proxy_uses_last_hop_not_client_supplied_first(self):
+        # The client forged "6.6.6.6"; our proxy appended the real peer address last.
+        _, row = self._login_with(
+            HTTP_X_FORWARDED_FOR="6.6.6.6, 203.0.113.7", REMOTE_ADDR="10.0.0.2"
+        )
+        self.assertEqual(row.ip, "203.0.113.7")
+
+    @override_settings(BEHIND_TLS_PROXY=True)
+    def test_malformed_forwarded_for_does_not_break_login(self):
+        resp, row = self._login_with(HTTP_X_FORWARDED_FOR="not-an-ip", REMOTE_ADDR="10.0.0.2")
+        self.assertEqual(resp.status_code, 302)  # logged in, no 500
+        self.assertIsNone(row.ip)

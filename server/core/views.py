@@ -1,8 +1,10 @@
 import base64
+import ipaddress
 import json
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
@@ -91,10 +93,22 @@ def signup(request):
 
 
 def _client_ip(request):
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
-    if forwarded:
-        return forwarded.split(",")[0].strip()  # first hop = the client
-    return request.META.get("REMOTE_ADDR")
+    """The client's IP for the session audit columns, or None if it can't be trusted/parsed.
+
+    X-Forwarded-For is consulted only behind our own reverse proxy (settings.BEHIND_TLS_PROXY),
+    and then only its LAST hop — the address that proxy appended; earlier hops are supplied by
+    the client and trivially spoofed. Otherwise REMOTE_ADDR is used. The result is validated,
+    since the value lands in an inet column and a malformed header must not break login."""
+    raw = request.META.get("REMOTE_ADDR")
+    if getattr(settings, "BEHIND_TLS_PROXY", False):
+        forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+        hops = [h.strip() for h in forwarded.split(",") if h.strip()]
+        if hops:
+            raw = hops[-1]
+    try:
+        return str(ipaddress.ip_address(raw))
+    except (TypeError, ValueError):
+        return None
 
 
 class LoginView(BaseLoginView):

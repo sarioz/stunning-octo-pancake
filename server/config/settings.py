@@ -157,6 +157,10 @@ CSRF_COOKIE_SAMESITE = "Lax"
 _secure_cookies = os.environ.get("DJANGO_SECURE_COOKIES", "0" if DEBUG else "1") == "1"
 SESSION_COOKIE_SECURE = _secure_cookies
 CSRF_COOKIE_SECURE = _secure_cookies
-# Trust the proxy's X-Forwarded-Proto so Django knows the original request was HTTPS.
-if os.environ.get("DJANGO_BEHIND_TLS_PROXY") == "1":
+# Behind a TLS-terminating reverse proxy: trust its X-Forwarded-Proto so Django knows the
+# original request was HTTPS, and the last X-Forwarded-For hop (the one it appends) as the
+# client IP (see core.views._client_ip). Without a proxy, both headers are client-controlled
+# and ignored.
+BEHIND_TLS_PROXY = os.environ.get("DJANGO_BEHIND_TLS_PROXY") == "1"
+if BEHIND_TLS_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
