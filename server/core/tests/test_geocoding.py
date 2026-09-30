@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 
 from django.core.cache import cache
@@ -15,7 +15,7 @@ from core.geocoding import (
     QuotaExceeded,
     RateLimited,
     StubProvider,
-    TokenBucket,
+    SharedTokenBucket,
     _current_hour,
     _to_candidate,
     get_provider,
@@ -24,7 +24,7 @@ from core.geocoding import (
     record_call,
     search_places,
 )
-from core.models import GeocoderUsage, PlaceGranularity
+from core.models import GeocoderThrottle, GeocoderUsage, PlaceGranularity
 from .factories import make_user
 
 
@@ -278,8 +278,8 @@ class LocationIQProviderTests(TestCase):
     def setUp(self):
         GeocoderUsage.objects.all().delete()  # isolate from any leaked usage rows
         # A generous bucket so the per-second throttle never interferes with these
-        # parse/error assertions (its own behavior is covered in TokenBucketTests).
-        patcher = patch("core.geocoding._BUCKET", TokenBucket(rate=1000, capacity=1000))
+        # parse/error assertions (its own behavior is covered in SharedTokenBucketTests).
+        patcher = patch("core.geocoding._BUCKET", SharedTokenBucket(rate=1000, capacity=1000))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -312,12 +312,19 @@ class LocationIQProviderTests(TestCase):
             get.assert_not_called()  # quota spent → no upstream call
 
 
-class TokenBucketTests(SimpleTestCase):
-    """The per-second outbound throttle, driven by an injected clock."""
+T0 = datetime(2026, 1, 1, tzinfo=dt_timezone.utc)
+
+
+class SharedTokenBucketTests(TestCase):
+    """The per-second outbound throttle: DB-backed so all workers share one bucket,
+    driven by an injected clock."""
+
+    def _clock(self, now):
+        return lambda: T0 + timedelta(seconds=now[0])
 
     def test_depletes_then_refills_over_time(self):
         now = [0.0]
-        bucket = TokenBucket(rate=2, capacity=2, clock=lambda: now[0])
+        bucket = SharedTokenBucket(rate=2, capacity=2, clock=self._clock(now))
         self.assertTrue(bucket.try_acquire())
         self.assertTrue(bucket.try_acquire())
         self.assertFalse(bucket.try_acquire())  # burst spent
@@ -326,11 +333,31 @@ class TokenBucketTests(SimpleTestCase):
 
     def test_refill_is_capped_at_capacity(self):
         now = [0.0]
-        bucket = TokenBucket(rate=2, capacity=2, clock=lambda: now[0])
+        bucket = SharedTokenBucket(rate=2, capacity=2, clock=self._clock(now))
+        bucket.try_acquire()  # initialize the row at t=0
         now[0] = 100.0  # long idle must not accrue more than capacity
         self.assertTrue(bucket.try_acquire())
         self.assertTrue(bucket.try_acquire())
         self.assertFalse(bucket.try_acquire())
+
+    def test_separate_instances_share_one_budget(self):
+        # Two bucket objects stand in for two gunicorn workers: the second must see the
+        # first one's spend, so N workers can't multiply the allowed rate.
+        now = [0.0]
+        worker_a = SharedTokenBucket(rate=1, capacity=1, clock=self._clock(now))
+        worker_b = SharedTokenBucket(rate=1, capacity=1, clock=self._clock(now))
+        self.assertTrue(worker_a.try_acquire())
+        self.assertFalse(worker_b.try_acquire())  # the shared token is already spent
+        now[0] = 1.0
+        self.assertTrue(worker_b.try_acquire())
+
+    def test_backwards_clock_does_not_drain_or_refill(self):
+        now = [10.0]
+        bucket = SharedTokenBucket(rate=1, capacity=1, clock=self._clock(now))
+        self.assertTrue(bucket.try_acquire())
+        now[0] = 5.0  # clock stepped back
+        self.assertFalse(bucket.try_acquire())
+        self.assertEqual(GeocoderThrottle.objects.get().tokens, 0.0)
 
 
 class DailyQuotaTests(TestCase):

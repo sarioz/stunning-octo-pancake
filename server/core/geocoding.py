@@ -7,24 +7,24 @@ so tests never touch the network. Swappable to self-hosted Photon later behind
 this same interface. OSM data requires ODbL attribution wherever results show.
 """
 
-import threading
 import time
 from datetime import timedelta
 from dataclasses import dataclass
 
 import requests
 from django.conf import settings
-from django.db import connection
+from django.db import connection, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from .models import GeocoderUsage, PlaceGranularity
+from .models import GeocoderThrottle, GeocoderUsage, PlaceGranularity
 
 # LocationIQ's free tier caps at 2 requests per second (as of 2026-07-10), shared
 # across the whole app (one key). An outbound token bucket keeps our live-call rate
-# deliberately below that ceiling for headroom — in-process buckets can aggregate
-# across prod workers, and the view's response cache already absorbs most repeated
-# prefixes so few calls reach here at all.
+# deliberately below that ceiling for headroom. The bucket lives in Postgres
+# (`GeocoderThrottle`), so these limits hold for the whole deployment no matter how many
+# gunicorn workers or web replicas run; the view's response cache already absorbs most
+# repeated prefixes, so few calls reach here at all.
 GEOCODER_RATE_PER_SEC = 1
 GEOCODER_BURST = 1
 
@@ -61,29 +61,35 @@ class QuotaExceeded(GeocodingError):
     """The rolling-window daily budget is spent; skip the live call entirely."""
 
 
-class TokenBucket:
-    """Thread-safe token bucket. `clock` is injectable for deterministic tests."""
+class SharedTokenBucket:
+    """Token bucket whose state is the `GeocoderThrottle` singleton row, read and written
+    under a row lock — so it is shared (and correctly serialized) across threads, gunicorn
+    workers, and web replicas alike. `clock` returns an aware datetime; injectable for
+    deterministic tests."""
 
-    def __init__(self, rate, capacity, clock=time.monotonic):
+    def __init__(self, rate, capacity, clock=timezone.now):
         self.rate = rate
         self.capacity = capacity
-        self._tokens = float(capacity)
         self._clock = clock
-        self._last = clock()
-        self._lock = threading.Lock()
 
     def try_acquire(self, tokens=1):
-        with self._lock:
+        with transaction.atomic():
             now = self._clock()
-            self._tokens = min(self.capacity, self._tokens + (now - self._last) * self.rate)
-            self._last = now
-            if self._tokens >= tokens:
-                self._tokens -= tokens
-                return True
-            return False
+            row, _ = GeocoderThrottle.objects.select_for_update().get_or_create(
+                pk=1, defaults={"tokens": float(self.capacity), "updated_at": now}
+            )
+            # max(0, …): a clock that steps backwards must not drain the bucket.
+            elapsed = max(0.0, (now - row.updated_at).total_seconds())
+            row.tokens = min(float(self.capacity), row.tokens + elapsed * self.rate)
+            row.updated_at = now
+            acquired = row.tokens >= tokens
+            if acquired:
+                row.tokens -= tokens
+            row.save(update_fields=["tokens", "updated_at"])
+            return acquired
 
 
-_BUCKET = TokenBucket(GEOCODER_RATE_PER_SEC, GEOCODER_BURST)
+_BUCKET = SharedTokenBucket(GEOCODER_RATE_PER_SEC, GEOCODER_BURST)
 
 
 def _current_hour():

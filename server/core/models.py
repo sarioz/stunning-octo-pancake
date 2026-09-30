@@ -556,6 +556,21 @@ class GeocoderUsage(models.Model):
         return f"{self.hour:%Y-%m-%d %H:00}Z × {self.count}"
 
 
+class GeocoderThrottle(models.Model):
+    """Singleton row holding the outbound geocoder token bucket. Kept in Postgres (not
+    process memory) so every gunicorn worker and process draws from ONE bucket — per-process
+    buckets would multiply the allowed rate by the worker count. Accessed only under a row
+    lock by `core.geocoding.SharedTokenBucket`; live calls are rare (the response cache
+    absorbs most), so the serialized lock is cheap."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    tokens = models.FloatField()
+    updated_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"{self.tokens:.2f} tokens @ {self.updated_at:%H:%M:%S}"
+
+
 class Session(AbstractBaseSession):
     """Server-side session backing cookie auth, per the design's `sessions` table.
 
