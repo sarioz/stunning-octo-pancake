@@ -22,6 +22,7 @@ class WelcomeTests(TestCase):
         ask = body.index(reverse("new_solid"))
         self.assertLess(ask, body.index('href="' + reverse("feed") + '"', ask))  # ask comes first
         self.assertIn(reverse("profile", args=[self.user.id]), body)
+        self.assertIn(f'see them on your <a href="{reverse("profile", args=[self.user.id])}">profile page</a>', body)
 
     def test_no_scoreboard(self):
         # Guardrail: non-competitive, so no "1/5"-style counter or progress framing.
