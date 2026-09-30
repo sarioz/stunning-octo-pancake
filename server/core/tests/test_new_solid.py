@@ -40,6 +40,26 @@ class NewSolidLocationTests(TestCase):
         pick.update(overrides)
         return self._post(**pick)
 
+    def test_size_is_an_optional_whole_number_of_hours(self):
+        self._post(size_hours="3")
+        self.assertEqual(Solid.objects.get(asker=self.user).size_hours, 3)
+        Solid.objects.all().delete()
+        self._post(size_hours="")  # blank = no estimate
+        self.assertIsNone(Solid.objects.get(asker=self.user).size_hours)
+
+    def test_size_rejects_zero_negative_and_fractions(self):
+        for bad in ("0", "-2", "1.5", "0.25"):
+            with self.subTest(size_hours=bad):
+                resp = self._post(size_hours=bad)
+                self.assertEqual(resp.status_code, 200)  # re-rendered with an error
+                self.assertTrue(resp.context["form"].errors.get("size_hours"))
+        self.assertFalse(Solid.objects.filter(asker=self.user).exists())
+
+    def test_size_input_is_whole_hours(self):
+        resp = self.client.get(reverse("new_solid"))
+        self.assertContains(resp, 'step="1"')
+        self.assertContains(resp, "whole hours")
+
     def test_form_defaults_to_in_person(self):
         # Required-by-default: a mis-set remote favor is silent; in-person self-corrects.
         resp = self.client.get(reverse("new_solid"))

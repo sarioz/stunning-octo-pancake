@@ -9,6 +9,7 @@ from django.contrib.auth.models import (
 from django.contrib.gis.db import models
 from django.contrib.postgres.indexes import GistIndex
 from django.contrib.sessions.base_session import AbstractBaseSession
+from django.core.validators import MinValueValidator
 from django.urls import reverse
 from django.utils import timezone
 
@@ -161,7 +162,10 @@ class Solid(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     asker = models.ForeignKey(User, on_delete=models.PROTECT, related_name="solids")
     description = models.TextField()
-    size_hours = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    # Optional rough estimate in whole person-hours (≥ 1); fractional precision is noise here.
+    size_hours = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)]
+    )
 
     location_mode = models.CharField(
         max_length=12, choices=LocationMode, default=LocationMode.REMOTE
@@ -201,6 +205,10 @@ class Solid(models.Model):
                 condition=~models.Q(status=SolidStatus.RESOLVED)
                 | models.Q(actual_hours__isnull=False),
                 name="resolved_requires_hours",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(size_hours__isnull=True) | models.Q(size_hours__gte=1),
+                name="size_hours_positive",
             ),
         ]
         indexes = [

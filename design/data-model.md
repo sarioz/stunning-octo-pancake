@@ -152,7 +152,7 @@ CREATE TABLE solids (
   id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   asker_id              uuid NOT NULL REFERENCES users(id),
   description           text NOT NULL,
-  size_hours            numeric(5,2),                 -- optional estimate, person-hours
+  size_hours            smallint CHECK (size_hours >= 1),  -- optional estimate, whole person-hours
 
   -- STARTING location of the favor — where the helper shows up to begin (a ride's pickup, not its
   -- destination); this is the point proximity search measures from. Independent of the asker's home;

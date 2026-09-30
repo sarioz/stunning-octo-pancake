@@ -7,7 +7,8 @@
   <form method="post">{% csrf_token %}
     {% if form.non_field_errors %}<p class="banner danger">{{ form.non_field_errors|join:" " }}</p>{% endif %}
     <p>{{ form.description.label_tag }} {{ form.description }}</p>
-    <p>{{ form.size_hours.label_tag }} {{ form.size_hours }}</p>
+    <p>{{ form.size_hours.label_tag }} {{ form.size_hours }}<br>
+      <span class="muted small">{{ form.size_hours.help_text }}</span>{{ form.size_hours.errors }}</p>
     <p>{{ form.location_mode.label_tag }} {{ form.location_mode }}</p>
     <div id="location-fields" hidden>
       {% include "_place_picker.html" with prefix="location" label="Start location (address or neighborhood)" picker=location_picker allow_addresses=True help_text="Where the helper begins — an exact address, or a neighborhood if the address doesn't come up in the search suggestions. Others see only a coarse area (e.g. “Midtown South, Manhattan”); the exact spot stays private to you until you share it with your chosen helper in the conversation." %}

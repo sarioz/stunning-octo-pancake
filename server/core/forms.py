@@ -288,7 +288,10 @@ class SolidForm(forms.ModelForm):
         fields = ["description", "size_hours", "location_mode"]
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
+            "size_hours": forms.NumberInput(attrs={"min": 1, "step": 1, "inputmode": "numeric"}),
         }
+        labels = {"size_hours": "Size (hours, optional)"}
+        help_texts = {"size_hours": "A rough estimate in whole hours. Leave blank if you're not sure."}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
