@@ -707,7 +707,7 @@ def resolve_solid(request, solid_id):
 
     form = ResolveForm(request.POST)
     if not form.is_valid():
-        messages.error(request, "Enter the actual hours spent (a positive number).")
+        messages.error(request, "Enter the actual hours spent as a whole number (1 or more).")
         return redirect("solid_detail", solid_id=solid.id)
 
     now = timezone.now()

@@ -52,7 +52,7 @@
   <div class="muted small" style="font-weight:700; text-transform:uppercase; letter-spacing:.5px;">Helping others</div>
   <div class="statgrid" style="grid-template-columns:repeat(2,1fr); margin-top:10px;">
     <div class="stat"><div class="num">{{ completed_count }}</div><div class="lbl">solids completed</div></div>
-    <div class="stat"><div class="num">{{ completed_hours|floatformat:"-2" }}h</div><div class="lbl">total time given</div></div>
+    <div class="stat"><div class="num">{{ completed_hours }}h</div><div class="lbl">total time given</div></div>
   </div>
 </div>
 
@@ -60,7 +60,7 @@
   <div class="muted small" style="font-weight:700; text-transform:uppercase; letter-spacing:.5px;">Asking for help</div>
   <div class="statgrid" style="grid-template-columns:repeat(2,1fr); margin-top:10px;">
     <div class="stat"><div class="num">{{ resolved_count }}</div><div class="lbl">resolved asks</div></div>
-    <div class="stat"><div class="num">{{ resolved_hours|floatformat:"-2" }}h</div><div class="lbl">total time received</div></div>
+    <div class="stat"><div class="num">{{ resolved_hours }}h</div><div class="lbl">total time received</div></div>
   </div>
 </div>
 

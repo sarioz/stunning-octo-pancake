@@ -167,7 +167,7 @@ CREATE TABLE solids (
 
   status                solid_status NOT NULL DEFAULT 'open',
   chosen_bid_id         uuid REFERENCES bids(id),     -- set when in_progress (nullable FK, added after bids)
-  actual_hours          numeric(5,2),                 -- recorded by asker immediately before resolving
+  actual_hours          smallint CHECK (actual_hours >= 1),  -- whole hours, recorded by asker immediately before resolving
 
   created_at            timestamptz NOT NULL DEFAULT now(),
   updated_at            timestamptz NOT NULL DEFAULT now(),

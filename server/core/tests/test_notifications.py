@@ -66,7 +66,7 @@ class EmissionTests(TestCase):
     def test_solid_fulfilled_notifies_helper(self):
         solid, bid, _ = _in_progress(self.asker, self.helper)
         self._login(self.asker)
-        self.client.post(reverse("resolve_solid", args=[solid.id]), {"actual_hours": "2.5"})
+        self.client.post(reverse("resolve_solid", args=[solid.id]), {"actual_hours": "2"})
         n = Notification.objects.get(recipient=self.helper)
         self.assertEqual(n.type, NotificationType.SOLID_FULFILLED)
         # The asker resolving their own solid must not notify themselves.

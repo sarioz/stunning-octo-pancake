@@ -36,12 +36,12 @@ class ResolveFlowTests(TestCase):
 
     def test_asker_resolves_happy_path(self):
         self.move_in_progress()
-        self.resolve("2.5")
+        self.resolve("2")
         self.solid.refresh_from_db()
         self.chosen.refresh_from_db()
         self.pending.refresh_from_db()
         self.assertEqual(self.solid.status, SolidStatus.RESOLVED)
-        self.assertEqual(str(self.solid.actual_hours), "2.50")
+        self.assertEqual(self.solid.actual_hours, 2)
         self.assertIsNotNone(self.solid.resolved_at)
         self.assertEqual(self.chosen.status, BidStatus.FULFILLED)
         self.assertEqual(self.pending.status, BidStatus.ASK_RESOLVED_BY_ANOTHER)
@@ -73,10 +73,25 @@ class ResolveFlowTests(TestCase):
         self.solid.refresh_from_db()
         self.assertEqual(self.solid.status, SolidStatus.IN_PROGRESS)
 
+    def test_resolve_requires_whole_hours(self):
+        self.move_in_progress()
+        for bad in ("1.5", "0.25", "-1"):
+            with self.subTest(actual_hours=bad):
+                self.resolve(bad)
+                self.solid.refresh_from_db()
+                self.assertEqual(self.solid.status, SolidStatus.IN_PROGRESS)
+                self.assertIsNone(self.solid.actual_hours)
+
+    def test_resolve_form_takes_whole_hours(self):
+        self.move_in_progress()
+        resp = self.client.get(reverse("solid_detail", args=[self.solid.id]))
+        self.assertContains(resp, 'name="actual_hours"')
+        self.assertContains(resp, 'step="1" min="1"')
+
     def test_resolved_is_terminal(self):
         self.move_in_progress()
         self.resolve("3")
         self.resolve("9")  # second attempt is rejected (no longer in_progress)
         self.solid.refresh_from_db()
         self.assertEqual(self.solid.status, SolidStatus.RESOLVED)
-        self.assertEqual(str(self.solid.actual_hours), "3.00")
+        self.assertEqual(self.solid.actual_hours, 3)

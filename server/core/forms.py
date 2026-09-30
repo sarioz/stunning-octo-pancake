@@ -1,6 +1,5 @@
 import re
 from datetime import date, timedelta
-from decimal import Decimal
 
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
@@ -343,10 +342,8 @@ class BidForm(forms.ModelForm):
 
 
 class ResolveForm(forms.Form):
-    actual_hours = forms.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        min_value=Decimal("0.01"),
+    actual_hours = forms.IntegerField(
+        min_value=1,
         label="Actual hours",
-        help_text="Time actually spent. Recorded before resolving — this can't be undone.",
+        help_text="Time actually spent, in whole hours. Recorded before resolving — this can't be undone.",
     )

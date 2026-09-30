@@ -187,7 +187,10 @@ class Solid(models.Model):
     chosen_bid = models.ForeignKey(
         "Bid", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
-    actual_hours = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    # Whole person-hours (≥ 1), recorded by the asker immediately before resolving.
+    actual_hours = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)]
+    )
     resolved_at = models.DateTimeField(null=True, blank=True)
     withdrawn_at = models.DateTimeField(null=True, blank=True)
     withdrawn_reason = models.CharField(
@@ -209,6 +212,10 @@ class Solid(models.Model):
             models.CheckConstraint(
                 condition=models.Q(size_hours__isnull=True) | models.Q(size_hours__gte=1),
                 name="size_hours_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(actual_hours__isnull=True) | models.Q(actual_hours__gte=1),
+                name="actual_hours_positive",
             ),
         ]
         indexes = [
