@@ -333,7 +333,8 @@ STUB_RECORDS = [
                     "state": "New York", "postcode": "13731", "country_code": "us"},
     },
     # A street address (has house_number) — only offered when include_addresses.
-    # Public label coarsens to the borough (suburb); the helper sees the full address.
+    # Public label keeps the neighborhood + borough + state; the full address stays private to
+    # the asker (who may share it with the chosen helper in the conversation).
     {
         "type": "university",
         "lat": "40.74851885",

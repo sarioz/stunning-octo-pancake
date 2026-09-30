@@ -39,13 +39,13 @@ to award prematurely or let drift:
 - Dodecahedron — a `Bid` with `status = fulfilled` exists for this user.
 - Icosahedron — a `Solid` with `status = resolved` exists with this user as asker.
 
-## Surfacing (planned, incremental)
+## Surfacing (incremental)
 
 1. A **"Your Collection" section on the profile** ("Solids" is overloaded — it's the favor too;
    "Platonic solids" lives in the subtitle where the word is unambiguous) — the five shapes,
-   full-color when earned and greyscale otherwise, each labelled with what it represents. (First slice.)
-2. A **"tetrahedron moment"** at signup — a small welcome flourish.
-3. A gentle **toast** when a new solid is earned.
+   full-color when earned and greyscale otherwise, each labelled with what it represents. *[built]*
+2. A **"tetrahedron moment"** at signup — a small welcome flourish. *[planned]*
+3. A gentle **toast** when a new solid is earned. *[planned]*
 
 Rendering uses **CC0 Platonic-solids artwork** from Wikimedia Commons (public domain —
 `File:Platonic_Solids_Transparent.svg`), split into per-solid static SVGs at

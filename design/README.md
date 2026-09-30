@@ -14,7 +14,7 @@ The mockups show *what the screens are*; this folder describes *what stands behi
 
 - **Backend:** PostgreSQL, with **PostGIS** for geospatial proximity search.
 - **Auth:** self-managed identity (we store users + hashed passwords) with **server-side sessions** (opaque token in an httpOnly cookie), chosen for instant, user-level revocation — a safety requirement for an 18+ app. Sliding idle expiry + hard absolute cap, with ID rotation and step-up re-auth on sensitive actions (durations centralized as SQL constants).
-- **Location & privacy:** a user's *precise* home location is **private** (system-only, used for distance matching); others see only a *coarse* public label. A solid's location is independent of the poster's home, defaults from it, is overridable, and nudges (non-blocking) toward a narrower area when broad. Precise solid detail is revealed to the chosen helper only after the solid is `in_progress`.
+- **Location & privacy:** a user's *precise* home location is **private** (system-only, used for distance matching); others see only a *coarse* public label. A solid's location is independent of the poster's home, defaults from it, is overridable, and nudges (non-blocking) toward a narrower area when broad. Precise solid detail (exact start point + address note) is shown **only to the asker**; choosing a bid doesn't reveal it — the asker shares it with the chosen helper in the conversation when they're comfortable.
 
 ## Open questions
 

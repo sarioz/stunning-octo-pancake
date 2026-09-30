@@ -157,7 +157,7 @@ CREATE TABLE solids (
   location_point        geography(Point, 4326),       -- PRIVATE precise; used for distance; null when remote
   location_label        text,                         -- PUBLIC coarse label shown in feed; null when remote
   location_granularity  place_granularity,
-  location_precise_note text,                         -- PRIVATE: address/buzzer; revealed to chosen helper only
+  location_precise_note text,                         -- PRIVATE: address/buzzer; asker-only until they share it
 
   expires_at            timestamptz DEFAULT (now() + const_solid_default_expiry()),  -- default lifetime; ask drops from feed after this
 
@@ -193,7 +193,7 @@ State-machine rules the API enforces (not all expressible as static constraints)
 - Setting `chosen_bid_id` ⇒ `status = in_progress`; clearing it (fell through) ⇒ back to `open`, and the released bid becomes **`canceled_by_asker`** (terminal — that bidder can't re-bid; the asker picks a *different* bidder or waits for new ones).
 - **Expiry:** an `open` solid past its `expires_at` is auto-withdrawn by a sweep (`status = withdrawn`, `withdrawn_reason = 'expired'`) — the spec's "deadline passed." Only `open` solids expire this way; an `in_progress` solid is left alone (its parties coordinate timing in chat). Expired solids stay in the owner's history and are removed only from the public feed.
 - **Location = start:** the solid's location is its **starting point** — where the helper must be to begin (a ride's pickup, not the drop-off). It's what proximity search measures against; a destination, if any, lives in `description`/`location_precise_note`, not a second geocoded field.
-- **Privacy:** `location_point` and `location_precise_note` are server-side only. The feed exposes `location_label` (coarse) and a computed distance; precise detail surfaces to the chosen helper after `in_progress`.
+- **Privacy:** `location_point` and `location_precise_note` are server-side only. The feed exposes `location_label` (coarse) and a computed distance; precise detail is shown only to the asker, who shares it with the chosen helper deliberately by posting it into the conversation (`share-location`) — choosing a bid does not reveal it.
 
 ---
 
@@ -270,7 +270,7 @@ CREATE INDEX messages_thread_idx      ON messages(conversation_id, created_at);
 - **Denormalized, immutably:** `solid_id`, `asker_id`, `helper_id` are copied from the bid at creation and never change (a bid's solid/bidder and a solid's asker are all fixed), so there's no sync risk — they exist only to keep inbox/participant queries join-free.
 - **Read-only:** posting is allowed while `archived_at IS NULL AND (grace_until IS NULL OR now() <= grace_until)`. `archived_at` is set two ways: immediately on **fall-through** (the arrangement is off; the bid becomes `canceled_by_asker`), or by the post-resolve sweep once `grace_until` passes (grace window = `const_conversation_grace()`). The API rejects new messages afterward. (Static mockups convey the window in copy since they can't show a timer.)
 - **Inbox:** a user's threads = `conversations WHERE asker_id = me OR helper_id = me`, ordered by `last_message_at`; unread = `last_message_at > my_last_read_at`.
-- Transport is REST (poll for new messages); WebSockets are a later upgrade that doesn't change these tables.
+- Transport is REST (poll for new messages). WebSocket/SSE push was considered and decided against for now (see `api-routes.md` → Deferred → Realtime); adopting it later wouldn't change these tables.
 
 ---
 
@@ -431,7 +431,6 @@ Scaling notes:
 - `ST_DWithin` (index-assisted) for the radius; `ST_Distance` only to display/sort the survivors.
 - **[implemented]** Keyset paging over `(distance NULLS LAST, created_at DESC, id DESC)` — the `id` tiebreak makes cursor boundaries exact; remote (null-distance) rows page last. No `OFFSET`.
 - Distance applies to in-person solids only; the `include_remote` toggle handles remote-eligible asks (`remote` + `preferred`) separately — no ambiguous combined dropdown. A `preferred` ask within radius still shows via proximity regardless of the toggle; the toggle only adds the remote-eligible ones reachable from anywhere.
-- Keyset pagination over `(created_at, id)` rather than OFFSET for large result sets.
 
 ---
 
@@ -444,7 +443,7 @@ Resolved during design:
 - **Launch gating** → the initial release is **invite-only** (a vouched-for member base is a soft safety layer, *complementing* blocks/reports rather than replacing them). This adds a future signup requirement — an `invites` table and an `invite_code` on `POST /auth/signup` — to be designed when auth is built (not in this cut). *[noted]*
 - **Geocoding provider** → **LocationIQ** (OSM-based, free tier) at launch, isolated behind the `/places/search` adapter; migrate to self-hosted **Photon** later for privacy/volume without touching the rest of the API. OSM data requires ODbL attribution. Dev/tests run against a stub of recorded LocationIQ responses (same parser) so the suite never hits the network. *[applied]*
 - **Selectable area granularity** → a picked place must be **finer than a US state**: the geocoder excludes region-level results (`state`/`country`/`county`). *[applied]*
-- **Precise start address, coarse public label** → a **solid's** start location may be a **street address** (`/places/search?addresses=1`): the precise point is stored in `location_point` and the full address in `location_precise_note`, revealed **only to the asker and the chosen helper**; everyone else (feed + detail) sees just the coarse `location_label` + distance. The bid-choosing view warns the asker that choosing reveals the exact spot. **Home** location may likewise be an exact address **or** just a neighborhood (`/places/search?addresses=1`): the precise `home_point` is stored but **never shown to anyone** (used only to measure distance to solids); the full pick is kept privately in `home_place_name` and pulled back into the editor, while only the neighborhood-level `home_label` is public. *[applied]*
+- **Precise start address, coarse public label** → a **solid's** start location may be a **street address** (`/places/search?addresses=1`): the precise point is stored in `location_point` and the full address in `location_precise_note`, shown **only to the asker**; everyone else — including the chosen helper — sees just the coarse `location_label` + distance until the asker shares the exact spot into the conversation (`POST /conversations/{id}/share-location`). The bid-choosing view tells the asker that choosing does *not* reveal it. (Tightened from an earlier "revealed to the chosen helper once `in_progress`" rule, for safety.) **Home** location may likewise be an exact address **or** just a neighborhood (`/places/search?addresses=1`): the precise `home_point` is stored but **never shown to anyone** (used only to measure distance to solids); the full pick is kept privately in `home_place_name` and pulled back into the editor, while only the neighborhood-level `home_label` is public. *[applied]*
 - **Coarse label granularity** → the public label is **neighborhood-level plus its borough/city** (e.g. "Midtown South, Manhattan"), never coarser than the neighborhood — a borough/city alone ("Manhattan") is too coarse to be useful. The neighborhood name comes from the geocoder's `neighbourhood` field for a street address, or from the picked area's own name when it is itself a neighborhood; a locality pick shows its municipality. *[applied]*
 - **Soft delete** → yes, `deactivated_at` on users (deactivated accounts drop from feed/search; hours from solids they helped resolve still count toward the *other* party's history). *[applied]*
 - **Bid `note`** → optional; a bid may have an empty note. *[already nullable]*
