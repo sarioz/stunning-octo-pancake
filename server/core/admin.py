@@ -72,10 +72,11 @@ class SolidAdmin(admin.ModelAdmin):
         count = 0
         for solid in queryset.filter(
             status__in=[SolidStatus.OPEN, SolidStatus.IN_PROGRESS]
-        ):
+        ).order_by("pk"):
             with transaction.atomic():
-                _apply_withdraw_solid(solid, now, reason=WithdrawnReason.MODERATOR)
-            count += 1
+                # The helper re-checks under a row lock; count only what actually withdrew.
+                if _apply_withdraw_solid(solid, now, reason=WithdrawnReason.MODERATOR):
+                    count += 1
         self.message_user(request, f"Withdrew {count} solid(s).")
 
 
@@ -92,12 +93,12 @@ class BidAdmin(admin.ModelAdmin):
 
         now = timezone.now()
         count = 0
-        for bid in queryset.select_related("solid").filter(
+        for bid in queryset.filter(
             status__in=[BidStatus.PENDING, BidStatus.CHOSEN]
-        ):
+        ).order_by("solid_id"):
             with transaction.atomic():
-                _apply_withdraw_bid(bid, now, status=BidStatus.REMOVED_BY_ADMIN)
-            count += 1
+                applied, _ = _apply_withdraw_bid(bid, now, status=BidStatus.REMOVED_BY_ADMIN)
+            count += applied
         self.message_user(request, f"Retracted {count} bid(s).")
 
 
@@ -201,9 +202,13 @@ class ReportAdmin(admin.ModelAdmin):
         from .views import _apply_withdraw_solid
 
         solid = report.solid
-        if solid and solid.status in (SolidStatus.OPEN, SolidStatus.IN_PROGRESS):
+        withdrawn = None
+        if solid:
             with transaction.atomic():
-                _apply_withdraw_solid(solid, timezone.now(), reason=WithdrawnReason.MODERATOR)
+                withdrawn = _apply_withdraw_solid(
+                    solid, timezone.now(), reason=WithdrawnReason.MODERATOR
+                )
+        if withdrawn:
             self.message_user(
                 request, f"Withdrew the reported ask “{solid.description[:40]}”.",
                 level=messages.SUCCESS,
@@ -219,9 +224,13 @@ class ReportAdmin(admin.ModelAdmin):
         from .views import _apply_withdraw_bid
 
         bid = report.bid
-        if bid and bid.status in (BidStatus.PENDING, BidStatus.CHOSEN):
+        applied = False
+        if bid:
             with transaction.atomic():
-                _apply_withdraw_bid(bid, timezone.now(), status=BidStatus.REMOVED_BY_ADMIN)
+                applied, _ = _apply_withdraw_bid(
+                    bid, timezone.now(), status=BidStatus.REMOVED_BY_ADMIN
+                )
+        if applied:
             self.message_user(request, "Retracted the reported bid.", level=messages.SUCCESS)
         else:
             self.message_user(request, "That bid can no longer be retracted.", level=messages.WARNING)

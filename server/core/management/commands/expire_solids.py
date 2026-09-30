@@ -11,13 +11,21 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         now = timezone.now()
         # Only open solids expire; in_progress ones are left to their parties (data-model rule).
-        lapsed = list(
+        candidate_ids = list(
             Solid.objects.filter(
                 status=SolidStatus.OPEN, expires_at__isnull=False, expires_at__lte=now
             )
+            .order_by("pk")
+            .values_list("pk", flat=True)
         )
-        for solid in lapsed:
+        expired = 0
+        for pk in candidate_ids:
             with transaction.atomic():
+                # Re-check under a row lock: between the scan and now the owner may have
+                # extended it, a bid may have been chosen, or it may have been withdrawn.
+                solid = Solid.objects.select_for_update().get(pk=pk)
+                if solid.status != SolidStatus.OPEN or not solid.is_lapsed:
+                    continue
                 # Mirror the manual-withdraw cascade; open solids have no chosen bid or convo.
                 solid.bids.filter(status=BidStatus.PENDING).update(
                     status=BidStatus.ASK_WITHDRAWN, updated_at=now
@@ -28,4 +36,5 @@ class Command(BaseCommand):
                 solid.save(
                     update_fields=["status", "withdrawn_at", "withdrawn_reason", "updated_at"]
                 )
-        self.stdout.write(self.style.SUCCESS(f"Expired {len(lapsed)} solid(s)."))
+                expired += 1
+        self.stdout.write(self.style.SUCCESS(f"Expired {expired} solid(s)."))

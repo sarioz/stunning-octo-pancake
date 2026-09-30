@@ -87,7 +87,7 @@
         <span class="pill tag">{{ bid.get_status_display }}</span>
       </div>
       {% if bid.note %}<p>{{ bid.note }}</p>{% else %}<p class="muted">No note.</p>{% endif %}
-      {% if solid.status == 'open' and bid.status == 'pending' %}
+      {% if solid.status == 'open' and not solid.is_lapsed and bid.status == 'pending' %}
       <form method="post" action="{% url 'choose_bid' bid.id %}">{% csrf_token %}
         <button class="btn" type="submit">Choose {{ bid.bidder.name }}</button>
       </form>

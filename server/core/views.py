@@ -587,8 +587,9 @@ def solid_detail(request, solid_id):
     else:
         my_bid = solid.bids.filter(bidder=request.user).first()
         context["my_bid"] = my_bid
+        # A lapsed ask is presented as expired, so it offers no bid form (place_bid agrees).
         context["can_bid"] = (
-            my_bid is None and solid.status == SolidStatus.OPEN
+            my_bid is None and solid.status == SolidStatus.OPEN and not solid.is_lapsed
         )
         context["bid_form"] = BidForm()
         # Suppress the "Report this ask" link once they've filed an open report on it.
@@ -612,46 +613,52 @@ def place_bid(request, solid_id):
         return HttpResponseForbidden("You can't bid on your own solid.")
     if solid.asker_id in _walled_user_ids(request.user):
         raise Http404  # walled: the solid is invisible to you, so bidding 404s too
-    if solid.status != SolidStatus.OPEN:
-        messages.error(request, "This solid is no longer open for bids.")
-        return redirect("solid_detail", solid_id=solid.id)
-
-    if solid.bids.filter(bidder=request.user).exists():
-        messages.error(request, "You've already bid on this solid.")
-        return redirect("solid_detail", solid_id=solid.id)
 
     form = BidForm(request.POST)
-    if form.is_valid():
+    if not form.is_valid():
+        return redirect("solid_detail", solid_id=solid.id)
+
+    with transaction.atomic():
+        # Lock the solid so a bid can't land on it mid-transition (e.g. while it's being
+        # chosen or withdrawn), and so a double-submit serializes behind the first insert.
+        solid = _lock_solid(solid.id)
+        # A lapsed ask is presented as already expired, so it takes no new bids even
+        # before the sweep has withdrawn it.
+        if solid.status != SolidStatus.OPEN or solid.is_lapsed:
+            messages.error(request, "This solid is no longer open for bids.")
+            return redirect("solid_detail", solid_id=solid.id)
+        if solid.bids.filter(bidder=request.user).exists():
+            messages.error(request, "You've already bid on this solid.")
+            return redirect("solid_detail", solid_id=solid.id)
         bid = form.save(commit=False)
         bid.solid = solid
         bid.bidder = request.user
-        try:
-            # Savepoint so the UNIQUE(solid, bidder) backstop, if it fires on a
-            # concurrent double-submit, rolls back only this insert — not the request.
-            with transaction.atomic():
-                bid.save()
-                notify(
-                    solid.asker, NotificationType.BID_PLACED,
-                    actor=request.user, solid=solid, bid=bid,
-                )
-            messages.success(request, "Your bid is in. You'll hear back if it's chosen.")
-        except IntegrityError:
-            messages.error(request, "You've already bid on this solid.")
+        bid.save()
+        notify(
+            solid.asker, NotificationType.BID_PLACED,
+            actor=request.user, solid=solid, bid=bid,
+        )
+    messages.success(request, "Your bid is in. You'll hear back if it's chosen.")
     return redirect("solid_detail", solid_id=solid.id)
 
 
 @login_required
 @require_POST
 def choose_bid(request, bid_id):
-    bid = get_object_or_404(Bid.objects.select_related("solid", "bidder"), pk=bid_id)
-    solid = bid.solid
-    if solid.asker_id != request.user.id:
+    bid = get_object_or_404(Bid.objects.select_related("solid"), pk=bid_id)
+    if bid.solid.asker_id != request.user.id:
         return HttpResponseForbidden("Only the asker can choose a bid.")
-    if solid.status != SolidStatus.OPEN or bid.status != BidStatus.PENDING:
-        messages.error(request, "That bid can no longer be chosen.")
-        return redirect("solid_detail", solid_id=solid.id)
 
     with transaction.atomic():
+        # Re-check under the locks: two concurrent chooses (or a double-submit) must not
+        # both succeed and leave two chosen bids / two conversations on one solid.
+        solid = _lock_solid(bid.solid_id)
+        bid = Bid.objects.select_for_update().select_related("bidder").get(pk=bid.id)
+        # A lapsed ask is treated as expired: choosing would pull it out from under the
+        # sweep, so behavior would hinge on invisible sweep timing.
+        if solid.status != SolidStatus.OPEN or solid.is_lapsed or bid.status != BidStatus.PENDING:
+            messages.error(request, "That bid can no longer be chosen.")
+            return redirect("solid_detail", solid_id=solid.id)
         bid.status = BidStatus.CHOSEN
         bid.save(update_fields=["status", "updated_at"])
         solid.status = SolidStatus.IN_PROGRESS
@@ -675,9 +682,6 @@ def resolve_solid(request, solid_id):
     solid = get_object_or_404(Solid, pk=solid_id)
     if solid.asker_id != request.user.id:
         return HttpResponseForbidden("Only the asker can resolve this solid.")
-    if solid.status != SolidStatus.IN_PROGRESS:
-        messages.error(request, "Only an in-progress solid can be resolved.")
-        return redirect("solid_detail", solid_id=solid.id)
 
     form = ResolveForm(request.POST)
     if not form.is_valid():
@@ -686,6 +690,10 @@ def resolve_solid(request, solid_id):
 
     now = timezone.now()
     with transaction.atomic():
+        solid = _lock_solid(solid.id)
+        if solid.status != SolidStatus.IN_PROGRESS:
+            messages.error(request, "Only an in-progress solid can be resolved.")
+            return redirect("solid_detail", solid_id=solid.id)
         solid.status = SolidStatus.RESOLVED
         solid.actual_hours = form.cleaned_data["actual_hours"]
         solid.resolved_at = now
@@ -715,28 +723,54 @@ def _archive_conversation(bid_id, when):
     Conversation.objects.filter(bid_id=bid_id, archived_at__isnull=True).update(archived_at=when)
 
 
+# --- State transitions & locking -------------------------------------------------
+#
+# Every transition runs inside a transaction that first row-locks the solid (then, where
+# relevant, the bid) and re-checks state under the lock, so concurrent requests serialize
+# instead of both acting on a stale read. Lock order is always solid → bid (→ conversation),
+# and multi-row cascades walk rows in primary-key order, to keep deadlocks out.
+
+LIVE_BID_STATUSES = (BidStatus.PENDING, BidStatus.CHOSEN)
+LIVE_SOLID_STATUSES = (SolidStatus.OPEN, SolidStatus.IN_PROGRESS)
+
+
+def _lock_solid(solid_id):
+    """Fetch and row-lock a solid. Must be called inside a transaction."""
+    return Solid.objects.select_for_update().get(pk=solid_id)
+
+
 def _apply_withdraw_solid(solid, now, reason=WithdrawnReason.ASKER):
     """Withdraw an open/in_progress solid. `reason` records provenance (asker vs a
-    moderator takedown). Row updates only — the caller owns the transaction. Shared by
-    the withdraw view, account deactivation, and admin moderation."""
+    moderator takedown). Locks the solid and re-checks it's still live; returns the locked,
+    withdrawn solid, or None if it had already reached a terminal state. Caller owns the
+    transaction. Shared by the withdraw view, account deactivation, and admin moderation."""
+    solid = _lock_solid(solid.pk)
+    if solid.status not in LIVE_SOLID_STATUSES:
+        return None
     if solid.chosen_bid_id:
         _archive_conversation(solid.chosen_bid_id, now)
     # Every non-terminal bid closes as ask_withdrawn (the bidder's own view of "the ask
     # went away" is the same however the ask was withdrawn; provenance lives on `reason`).
-    solid.bids.filter(status__in=[BidStatus.PENDING, BidStatus.CHOSEN]).update(
+    solid.bids.filter(status__in=LIVE_BID_STATUSES).update(
         status=BidStatus.ASK_WITHDRAWN, updated_at=now
     )
     solid.status = SolidStatus.WITHDRAWN
     solid.withdrawn_at = now
     solid.withdrawn_reason = reason
     solid.save(update_fields=["status", "withdrawn_at", "withdrawn_reason", "updated_at"])
+    return solid
 
 
 def _apply_withdraw_bid(bid, now, status=BidStatus.WITHDRAWN_BY_BIDDER):
-    """Retract a non-terminal bid to `status` (bidder-initiated vs a moderator takedown).
-    If it was the chosen bid, the solid falls back to open and its conversation is
-    archived. Row updates only — the caller owns the transaction."""
-    solid = bid.solid
+    """End a non-terminal bid with `status` — a bidder backing out, a moderator takedown,
+    or a block severing it. If it was the chosen bid, the solid falls back to open and its
+    conversation is archived. Locks the solid then the bid and re-checks the bid is still
+    live. Returns `(applied, was_chosen)`; `applied` is False if the bid had already ended.
+    Caller owns the transaction."""
+    solid = _lock_solid(bid.solid_id)
+    bid = Bid.objects.select_for_update().get(pk=bid.pk)
+    if bid.status not in LIVE_BID_STATUSES:
+        return False, False
     was_chosen = solid.chosen_bid_id == bid.id
     bid.status = status
     bid.save(update_fields=["status", "updated_at"])
@@ -745,39 +779,30 @@ def _apply_withdraw_bid(bid, now, status=BidStatus.WITHDRAWN_BY_BIDDER):
         solid.status = SolidStatus.OPEN
         solid.chosen_bid = None
         solid.save(update_fields=["status", "chosen_bid", "updated_at"])
-
-
-def _terminate_bid_on_block(bid, terminal_status, now):
-    """End one non-terminal bid severed by a block. A chosen bid also drops its solid
-    back to open and archives its thread (like a fall-through / bidder-bail). Row updates
-    only — caller owns the transaction."""
-    solid = bid.solid
-    was_chosen = solid.chosen_bid_id == bid.id
-    bid.status = terminal_status
-    bid.save(update_fields=["status", "updated_at"])
-    if was_chosen:
-        _archive_conversation(bid.id, now)
-        solid.status = SolidStatus.OPEN
-        solid.chosen_bid = None
-        solid.save(update_fields=["status", "chosen_bid", "updated_at"])
+    return True, was_chosen
 
 
 def _apply_block_cascade(blocker, blocked, now):
     """Sever EVERY live arrangement between the pair, in both roles — a pair may hold
     several live threads at once, and a block ends all of them. Each non-terminal bid's
     terminal status is keyed to the blocker's role in THAT bid: blocker-as-asker →
-    canceled_by_asker; blocker-as-bidder → withdrawn_by_bidder. Row updates only — caller
+    canceled_by_asker; blocker-as-bidder → withdrawn_by_bidder. A chosen bid also drops its
+    solid back to open and archives its thread (like a fall-through / bidder-bail). Caller
     owns the transaction. (A bid is only ever between a solid's asker and its bidder, so
     these two querysets cover every bid between the two users.)"""
-    live = [BidStatus.PENDING, BidStatus.CHOSEN]
-    for bid in Bid.objects.select_related("solid").filter(
-        solid__asker=blocker, bidder=blocked, status__in=live
-    ):
-        _terminate_bid_on_block(bid, BidStatus.CANCELED_BY_ASKER, now)
-    for bid in Bid.objects.select_related("solid").filter(
-        bidder=blocker, solid__asker=blocked, status__in=live
-    ):
-        _terminate_bid_on_block(bid, BidStatus.WITHDRAWN_BY_BIDDER, now)
+    severed = [
+        (bid, BidStatus.CANCELED_BY_ASKER)
+        for bid in Bid.objects.filter(
+            solid__asker=blocker, bidder=blocked, status__in=LIVE_BID_STATUSES
+        )
+    ] + [
+        (bid, BidStatus.WITHDRAWN_BY_BIDDER)
+        for bid in Bid.objects.filter(
+            bidder=blocker, solid__asker=blocked, status__in=LIVE_BID_STATUSES
+        )
+    ]
+    for bid, status in sorted(severed, key=lambda pair: pair[0].solid_id):
+        _apply_withdraw_bid(bid, now, status=status)
 
 
 def deactivate_user(user, now, by_admin=False):
@@ -785,16 +810,12 @@ def deactivate_user(user, now, by_admin=False):
     retract their non-terminal bids, revoke every session (kick all devices), then mark
     inactive. `by_admin` distinguishes a moderator suspension (their asks → `moderator`,
     their bids → `removed_by_admin`) from voluntary self-deactivation (`asker` /
-    `withdrawn_by_bidder`). Row updates only — caller owns the transaction."""
+    `withdrawn_by_bidder`). Caller owns the transaction."""
     solid_reason = WithdrawnReason.MODERATOR if by_admin else WithdrawnReason.ASKER
     bid_status = BidStatus.REMOVED_BY_ADMIN if by_admin else BidStatus.WITHDRAWN_BY_BIDDER
-    for solid in user.solids.filter(
-        status__in=[SolidStatus.OPEN, SolidStatus.IN_PROGRESS]
-    ):
+    for solid in user.solids.filter(status__in=LIVE_SOLID_STATUSES).order_by("pk"):
         _apply_withdraw_solid(solid, now, reason=solid_reason)
-    for bid in user.bids.select_related("solid").filter(
-        status__in=[BidStatus.PENDING, BidStatus.CHOSEN]
-    ):
+    for bid in user.bids.filter(status__in=LIVE_BID_STATUSES).order_by("solid_id"):
         _apply_withdraw_bid(bid, now, status=bid_status)
     Session.objects.filter(user=user).delete()  # is_active=False only blocks re-login
     user.is_active = False
@@ -819,17 +840,17 @@ def withdraw_solid(request, solid_id):
     solid = get_object_or_404(Solid, pk=solid_id)
     if solid.asker_id != request.user.id:
         return HttpResponseForbidden("Only the asker can withdraw this solid.")
-    if solid.status not in (SolidStatus.OPEN, SolidStatus.IN_PROGRESS):
-        messages.error(request, "This solid can no longer be withdrawn.")
-        return redirect("solid_detail", solid_id=solid.id)
 
     with transaction.atomic():
-        _apply_withdraw_solid(solid, timezone.now())
+        withdrawn = _apply_withdraw_solid(solid, timezone.now())
+        if withdrawn is None:
+            messages.error(request, "This solid can no longer be withdrawn.")
+            return redirect("solid_detail", solid_id=solid.id)
         # Only the chosen bidder (mid-arrangement) is notified; pending bidders stay silent.
-        if solid.chosen_bid_id:
+        if withdrawn.chosen_bid_id:
             notify(
-                solid.chosen_bid.bidder, NotificationType.ASK_WITHDRAWN,
-                actor=request.user, solid=solid, bid=solid.chosen_bid,
+                withdrawn.chosen_bid.bidder, NotificationType.ASK_WITHDRAWN,
+                actor=request.user, solid=withdrawn, bid=withdrawn.chosen_bid,
             )
     messages.success(request, "Solid withdrawn.")
     return redirect("solid_detail", solid_id=solid.id)
@@ -841,14 +862,15 @@ def reopen_solid(request, solid_id):
     solid = get_object_or_404(Solid, pk=solid_id)
     if solid.asker_id != request.user.id:
         return HttpResponseForbidden("Only the asker can reopen this solid.")
-    if solid.status != SolidStatus.IN_PROGRESS:
-        messages.error(request, "Only an in-progress solid can be sent back to open.")
-        return redirect("solid_detail", solid_id=solid.id)
 
     now = timezone.now()
-    chosen_bid_id = solid.chosen_bid_id
-    released_bid = solid.chosen_bid  # capture before we null it, for the notification
     with transaction.atomic():
+        solid = _lock_solid(solid.id)
+        if solid.status != SolidStatus.IN_PROGRESS:
+            messages.error(request, "Only an in-progress solid can be sent back to open.")
+            return redirect("solid_detail", solid_id=solid.id)
+        chosen_bid_id = solid.chosen_bid_id
+        released_bid = solid.chosen_bid  # capture before we null it, for the notification
         # The released bidder is done (terminal); other pending bids stay in play.
         Bid.objects.filter(pk=chosen_bid_id).update(
             status=BidStatus.CANCELED_BY_ASKER, updated_at=now
@@ -871,13 +893,15 @@ def extend_solid(request, solid_id):
     solid = get_object_or_404(Solid, pk=solid_id)
     if solid.asker_id != request.user.id:
         return HttpResponseForbidden("Only the asker can extend this solid.")
-    # Extend applies before the ask lapses; once past expiry it can only be withdrawn.
-    if solid.status != SolidStatus.OPEN or solid.is_lapsed:
-        messages.error(request, "This ask can no longer be extended.")
-        return redirect("solid_detail", solid_id=solid.id)
 
-    solid.expires_at = timezone.now() + timedelta(days=SOLID_DEFAULT_EXPIRY_DAYS)
-    solid.save(update_fields=["expires_at", "updated_at"])
+    with transaction.atomic():
+        solid = _lock_solid(solid.id)  # serializes against the expiry sweep
+        # Extend applies before the ask lapses; once past expiry it can only be withdrawn.
+        if solid.status != SolidStatus.OPEN or solid.is_lapsed:
+            messages.error(request, "This ask can no longer be extended.")
+            return redirect("solid_detail", solid_id=solid.id)
+        solid.expires_at = timezone.now() + timedelta(days=SOLID_DEFAULT_EXPIRY_DAYS)
+        solid.save(update_fields=["expires_at", "updated_at"])
     messages.success(request, f"Extended — open until {solid.expires_at:%b %-d, %Y}.")
     return redirect("solid_detail", solid_id=solid.id)
 
@@ -888,15 +912,14 @@ def withdraw_bid(request, bid_id):
     bid = get_object_or_404(Bid.objects.select_related("solid"), pk=bid_id)
     if bid.bidder_id != request.user.id:
         return HttpResponseForbidden("You can only withdraw your own bid.")
-    if bid.status not in (BidStatus.PENDING, BidStatus.CHOSEN):
-        messages.error(request, "This bid can no longer be withdrawn.")
-        return redirect("solid_detail", solid_id=bid.solid_id)
 
-    # Only a *chosen* bid backing out affects the asker (their in-progress solid reopens);
-    # a pending bid quietly withdrawing doesn't notify anyone.
-    was_chosen = bid.solid.chosen_bid_id == bid.id
     with transaction.atomic():
-        _apply_withdraw_bid(bid, timezone.now())
+        applied, was_chosen = _apply_withdraw_bid(bid, timezone.now())
+        if not applied:
+            messages.error(request, "This bid can no longer be withdrawn.")
+            return redirect("solid_detail", solid_id=bid.solid_id)
+        # Only a *chosen* bid backing out affects the asker (their in-progress solid
+        # reopens); a pending bid quietly withdrawing doesn't notify anyone.
         if was_chosen:
             notify(
                 bid.solid.asker, NotificationType.BID_WITHDRAWN,
@@ -1056,11 +1079,6 @@ def post_message(request, conversation_id):
 
     if not convo.is_participant(request.user):
         raise Http404
-    if not convo.is_writable():
-        if wants_json:
-            return JsonResponse({"error": "read_only"}, status=409)
-        messages.error(request, "This conversation is read-only.")
-        return redirect("conversation", conversation_id=convo.id)
 
     body = request.POST.get("body", "").strip()
     if not body:
@@ -1071,6 +1089,14 @@ def post_message(request, conversation_id):
 
     now = timezone.now()
     with transaction.atomic():
+        # Lock the thread and re-check writability, so a message can't slip in after a
+        # concurrent archive (reopen / withdraw / block) has closed it.
+        convo = Conversation.objects.select_for_update().get(pk=convo.id)
+        if not convo.is_writable():
+            if wants_json:
+                return JsonResponse({"error": "read_only"}, status=409)
+            messages.error(request, "This conversation is read-only.")
+            return redirect("conversation", conversation_id=convo.id)
         message = Message.objects.create(conversation=convo, sender=request.user, body=body)
         # Bump the inbox sort key; the sender has by definition read up to their own message.
         Conversation.objects.filter(pk=convo.id).update(
@@ -1090,9 +1116,6 @@ def share_location(request, conversation_id):
     convo = get_object_or_404(Conversation.objects.select_related("solid"), pk=conversation_id)
     if request.user.id != convo.asker_id:
         return HttpResponseForbidden("Only the asker can share the start location.")
-    if not convo.is_writable():
-        messages.error(request, "This conversation is read-only.")
-        return redirect("conversation", conversation_id=convo.id)
 
     body = _precise_location_message(convo.solid)
     if body is None:
@@ -1101,6 +1124,11 @@ def share_location(request, conversation_id):
 
     now = timezone.now()
     with transaction.atomic():
+        # Same lock + re-check as post_message: never reveal into a just-archived thread.
+        convo = Conversation.objects.select_for_update().get(pk=convo.id)
+        if not convo.is_writable():
+            messages.error(request, "This conversation is read-only.")
+            return redirect("conversation", conversation_id=convo.id)
         Message.objects.create(conversation=convo, sender=request.user, body=body)
         Conversation.objects.filter(pk=convo.id).update(
             last_message_at=now, asker_last_read_at=now
