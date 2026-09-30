@@ -81,7 +81,13 @@ class HomePickerMixin(forms.Form):
 
 class SignupForm(HomePickerMixin, forms.Form):
     name = forms.CharField(
-        max_length=120, widget=forms.TextInput(attrs={"autocomplete": "name"})
+        max_length=120,
+        label="Your name",
+        help_text=(
+            "Please use your real name — it's how the people you help, and who help you, "
+            "will know you. You won't be able to change it later except by contacting an admin."
+        ),
+        widget=forms.TextInput(attrs={"autocomplete": "name"}),
     )
     username = forms.CharField(
         max_length=USERNAME_MAX_LENGTH,
@@ -163,10 +169,12 @@ class SignupForm(HomePickerMixin, forms.Form):
 
 
 class EditProfileForm(HomePickerMixin, forms.ModelForm):
+    # The display name is deliberately absent: it's set once at signup and changeable only by
+    # an admin (Django admin), since it's most of how members recognize each other.
     class Meta:
         model = User
-        fields = ["name", "linkedin_url"]
-        labels = {"name": "Display name", "linkedin_url": "LinkedIn URL"}
+        fields = ["linkedin_url"]
+        labels = {"linkedin_url": "LinkedIn URL"}
         help_texts = {"linkedin_url": "Optional. Shown on your public profile."}
 
     def save(self, commit=True):

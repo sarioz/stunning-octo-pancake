@@ -409,6 +409,14 @@ class AdminModerationActionTests(TestCase):
         self.assertEqual(solid.status, SolidStatus.WITHDRAWN)
         self.assertEqual(solid.withdrawn_reason, WithdrawnReason.MODERATOR)
 
+    def test_admin_can_change_a_users_name(self):
+        # Admin is the only path to rename a member (it's not editable in-app), so the user
+        # change page must offer an editable name field.
+        resp = self.client.get(reverse("admin:core_user_change", args=[self.asker.id]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'name="name"')
+        self.assertNotIn("name", resp.context["adminform"].readonly_fields)
+
     def test_reactivate_skips_active_users(self):
         # A no-op on someone already active must not clobber their live deactivated_at=None.
         self._run_action("admin:core_user_changelist", "reactivate_users", self.asker.id)

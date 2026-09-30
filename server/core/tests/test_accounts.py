@@ -56,6 +56,11 @@ class SignupTests(TestCase):
         self.assertEqual(user.linkedin_url, "https://linkedin.com/in/new")
         self.assertEqual(user.birth_year, 1990)
 
+    def test_signup_encourages_real_name_and_warns_it_is_permanent(self):
+        resp = self.client.get(reverse("signup"))
+        self.assertContains(resp, "use your real name")
+        self.assertContains(resp, "change it later except by contacting an admin")
+
     def test_signup_form_has_no_email_field(self):
         resp = self.client.get(reverse("signup"))
         self.assertContains(resp, 'name="username"')

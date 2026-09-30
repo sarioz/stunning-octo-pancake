@@ -82,6 +82,19 @@ class ProfileEditTests(TestCase):
         data.update(overrides)
         return self.client.post(reverse("edit_profile"), data)
 
+    def test_name_cannot_be_changed_from_edit_profile(self):
+        # Name is signup-only; a smuggled "name" field is ignored, the rest still saves.
+        self._post(name="Someone Else", linkedin_url="https://linkedin.com/in/uma")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.name, "Uma User")
+        self.assertEqual(self.user.linkedin_url, "https://linkedin.com/in/uma")
+
+    def test_edit_page_shows_name_read_only_with_admin_note(self):
+        resp = self.client.get(reverse("edit_profile"))
+        self.assertContains(resp, "Uma User")
+        self.assertNotContains(resp, 'name="name"')  # no input for it
+        self.assertContains(resp, "contact an admin")
+
     def test_valid_pick_sets_point_and_derived_fields(self):
         self._post(linkedin_url="https://linkedin.com/in/uma")
         self.user.refresh_from_db()
