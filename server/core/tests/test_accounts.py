@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.urls import reverse
 
@@ -74,6 +76,16 @@ class SignupTests(TestCase):
         self.assertEqual(resp.status_code, 200)  # re-rendered, not redirected
         self.assertContains(resp, "This field is required.")
         self.assertEqual(User.objects.count(), before)  # nothing created
+
+
+    def test_email_race_is_a_form_error_not_a_500(self):
+        # Simulate losing the race: the account appears after clean_email's check ran.
+        make_user("new@example.com", "Early Bird")
+        with patch("core.forms.SignupForm.clean_email", lambda form: "new@example.com"):
+            resp = self._post()
+        self.assertEqual(resp.status_code, 200)  # re-rendered with the error
+        self.assertContains(resp, "An account with this email already exists.")
+        self.assertEqual(User.objects.filter(email="new@example.com").count(), 1)
 
 
 class AccountMenuTests(TestCase):

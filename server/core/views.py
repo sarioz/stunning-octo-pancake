@@ -83,9 +83,17 @@ def signup(request):
     if request.method == "POST":
         form = SignupForm(request.POST)
         if form.is_valid():
-            user = form.save()
-            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-            return redirect("feed")
+            try:
+                # Savepoint: clean_email's uniqueness check can lose a race with a concurrent
+                # signup for the same address; the UNIQUE constraint is the real guard, so
+                # surface its violation as the same form error rather than a 500.
+                with transaction.atomic():
+                    user = form.save()
+            except IntegrityError:
+                form.add_error("email", "An account with this email already exists.")
+            else:
+                login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+                return redirect("feed")
         home_picker = _picker_from_post(request.POST, "home")
     else:
         form = SignupForm()
