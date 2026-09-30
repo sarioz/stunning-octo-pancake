@@ -67,6 +67,21 @@ docker compose up web              # web migrates, then Exits (1) with a clear C
 docker compose exec web python manage.py test
 ```
 
+### Share it at a public URL (Cloudflare Quick Tunnel)
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.tunnel.yml logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+```
+
+`docker-compose.tunnel.yml` adds a `tunnel` service (cloudflared) that publishes `web` at a random
+`https://<words>.trycloudflare.com` URL: no Cloudflare account or domain needed, and the URL lasts
+only while the tunnel runs (a restart gives a new one). It also tells Django it's behind a TLS proxy
+and sends Secure cookies. `.env` must allow the host: `.trycloudflare.com` in
+`DJANGO_ALLOWED_HOSTS` and `https://*.trycloudflare.com` in `DJANGO_CSRF_TRUSTED_ORIGINS`.
+Anyone with the URL can reach the app, including `/admin/`, so use a strong superuser password.
+Quick Tunnels are meant for testing; move to a named tunnel once there's a real domain.
+
 ### Tear down
 
 ```bash

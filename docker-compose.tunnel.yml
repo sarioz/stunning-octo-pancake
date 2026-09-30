@@ -1,0 +1,26 @@
+# Optional override: expose the local stack at a public HTTPS URL via a Cloudflare Quick Tunnel
+# (no Cloudflare account or domain needed; the URL is random *.trycloudflare.com and lasts only
+# while the tunnel runs). Use together with the base file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+#
+# The .env must allow the tunnel host: DJANGO_ALLOWED_HOSTS includes .trycloudflare.com and
+# DJANGO_CSRF_TRUSTED_ORIGINS includes https://*.trycloudflare.com.
+# Once there's a real domain, replace this with a named tunnel (Cloudflare account + DNS).
+
+services:
+  web:
+    environment:
+      # Cloudflare terminates TLS: trust its X-Forwarded-Proto / last X-Forwarded-For hop, and
+      # send cookies only over HTTPS. (Browsers treat http://localhost as secure, so direct
+      # local access on WEB_PORT keeps working.)
+      DJANGO_BEHIND_TLS_PROXY: "1"
+      DJANGO_SECURE_COOKIES: "1"
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "--url", "http://web:8000"]
+    depends_on:
+      - web
+    restart: unless-stopped
