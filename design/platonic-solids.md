@@ -46,7 +46,7 @@ to award prematurely or let drift:
    full-color when earned and greyscale otherwise, each labelled with what it represents. *[built]*
 2. A **"tetrahedron moment"** at signup — a small welcome flourish. *[built]* Signup redirects
    once to `/welcome/`: the tetrahedron shown large and **still** (no animation, by choice),
-   a first-name greeting, one line on the five firsts (no counter or progress), a primary
+   a first-name greeting, one line on the four still to collect ("four more", no counter or progress bar), a primary
    **Ask for a solid →** and a secondary **Browse the feed**; the copy points to the profile page
    (linked) as where the solids can be seen.
 3. A gentle **toast** when a new solid is earned. *[planned]*

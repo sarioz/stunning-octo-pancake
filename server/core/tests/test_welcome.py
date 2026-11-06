@@ -16,6 +16,9 @@ class WelcomeTests(TestCase):
         self.assertContains(resp, "Welcome, Jordan.")
         self.assertContains(resp, "solids/tetrahedron.svg")
         self.assertContains(resp, "tetrahedron</b>, for joining")
+        # Joining is already earned, so the remaining four firsts are "four more" (not "five").
+        self.assertContains(resp, "There are four more to collect")
+        self.assertNotContains(resp, "five to collect")
 
     def test_leads_with_asking_then_feed_and_collection(self):
         body = self.client.get(reverse("welcome")).content.decode()
