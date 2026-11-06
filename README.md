@@ -104,6 +104,11 @@ docker compose down -v             # also wipe the database volume for a clean s
 - **Host DB access** (optional): add `ports: ["5433:5432"]` to the `db` service, then
   `psql -h localhost -p 5433 -U solid`.
 
+## Production (Render)
+
+Production runs on Render, gated by Cloudflare Access at `https://wesolid.co`. The whole setup is
+declared in `render.yaml`; see `design/deployment.md` for the step-by-step procedure.
+
 ## Out of scope (this cut)
 
 nginx/TLS termination (assume a proxy in front for real prod), CI image publishing, and a

@@ -16,10 +16,14 @@ psycopg2.connect(
 done
 echo "Postgres is up."
 
-# Only the web service migrates, so the scheduler doesn't race it on startup.
+# Only the web service migrates, so the scheduler / cron jobs don't race it on startup.
+# On Render, migrations run as the deploy's pre-deploy command instead (a failure there keeps
+# the previous version live), so the web service sets RUN_MIGRATIONS=0.
 if [ "${ROLE:-web}" = "web" ]; then
-    echo "Applying migrations..."
-    python manage.py migrate --noinput
+    if [ "${RUN_MIGRATIONS:-1}" = "1" ]; then
+        echo "Applying migrations..."
+        python manage.py migrate --noinput
+    fi
     # Refuse to boot if the geocoder can't actually be reached — geocoding is required for
     # signup home addresses and non-remote solids. Exits non-zero here (set -e) on failure.
     echo "Verifying geocoder reachability..."

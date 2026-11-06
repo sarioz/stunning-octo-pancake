@@ -30,6 +30,9 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Origin-side Cloudflare Access check (no-op unless CF_ACCESS_* are set); early, so
+    # nothing else (static files included) is served to a request that skipped Cloudflare.
+    "core.cloudflare_access.CloudflareAccessMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",  # serve static files in-process (prod)
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -166,5 +169,11 @@ CSRF_COOKIE_SECURE = _secure_cookies
 # client IP (see core.views._client_ip). Without a proxy, both headers are client-controlled
 # and ignored.
 BEHIND_TLS_PROXY = os.environ.get("DJANGO_BEHIND_TLS_PROXY") == "1"
+
+# Cloudflare Access (see core/cloudflare_access.py). Set both to require a valid Access token
+# on every request except the health check: the team name (or <team>.cloudflareaccess.com)
+# and the Access application's AUD tag. Unset = disabled (local dev, tests, Docker stack).
+CF_ACCESS_TEAM_DOMAIN = os.environ.get("CF_ACCESS_TEAM_DOMAIN", "")
+CF_ACCESS_AUD = os.environ.get("CF_ACCESS_AUD", "")
 if BEHIND_TLS_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

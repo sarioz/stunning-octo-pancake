@@ -45,4 +45,6 @@ RUN useradd --system --create-home appuser && chown -R appuser:appuser /app
 USER appuser
 
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
-CMD ["gunicorn", "config.wsgi", "-b", "0.0.0.0:8000", "-w", "3"]
+# PORT / WEB_CONCURRENCY come from the platform when set (Render assigns PORT); the compose
+# file passes its own explicit command, so this default only matters elsewhere.
+CMD ["sh", "-c", "exec gunicorn config.wsgi -b 0.0.0.0:${PORT:-8000} -w ${WEB_CONCURRENCY:-3}"]

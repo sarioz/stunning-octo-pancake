@@ -1,0 +1,123 @@
+# Render Blueprint for wesolid.co. See design/deployment.md for the full procedure (Cloudflare
+# Access first, then this Blueprint, then the domain). Secrets are `sync: false`: Render asks for
+# them in the dashboard when the Blueprint is applied; they never live in this file.
+
+databases:
+  - name: solid-db
+    plan: 0.1c-256mb            # smallest paid Postgres (backups + point-in-time recovery)
+    postgresMajorVersion: "16"  # matches the local/Docker PostGIS image
+    region: virginia
+    databaseName: solid
+    user: solid
+    ipAllowList: []             # no external access; only Render services in this workspace
+
+envVarGroups:
+  # Shared by the web service and the cron jobs.
+  - name: solid-shared
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: LOCATIONIQ_API_KEY
+        sync: false
+      - key: GEOCODER_ALLOW_STUB
+        value: "0"
+
+services:
+  - type: web
+    name: solid-web
+    runtime: docker
+    plan: 0.5c-512mb
+    region: virginia
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    healthCheckPath: /healthz
+    # Migrations run here, before the new version takes traffic; a failure keeps the
+    # previous deploy live.
+    preDeployCommand: python manage.py migrate --noinput
+    envVars:
+      - fromGroup: solid-shared
+      - key: ROLE
+        value: web
+      - key: RUN_MIGRATIONS
+        value: "0"              # done by preDeployCommand
+      - key: WEB_CONCURRENCY
+        value: "2"              # gunicorn workers sized for 512 MB
+      # .onrender.com stays allowed for Render's health checks until the custom domain is
+      # verified; Cloudflare Access still gates every other request (core/cloudflare_access.py).
+      - key: DJANGO_ALLOWED_HOSTS
+        value: wesolid.co,.onrender.com
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        value: https://wesolid.co
+      - key: DJANGO_SECURE_COOKIES
+        value: "1"
+      - key: DJANGO_BEHIND_TLS_PROXY
+        value: "1"
+      - key: CF_ACCESS_TEAM_DOMAIN
+        sync: false             # your Zero Trust team name, e.g. "wesolid"
+      - key: CF_ACCESS_AUD
+        sync: false             # the Access application's AUD tag
+      - key: POSTGRES_HOST
+        fromDatabase: {name: solid-db, property: host}
+      - key: POSTGRES_PORT
+        fromDatabase: {name: solid-db, property: port}
+      - key: POSTGRES_DB
+        fromDatabase: {name: solid-db, property: database}
+      - key: POSTGRES_USER
+        fromDatabase: {name: solid-db, property: user}
+      - key: POSTGRES_PASSWORD
+        fromDatabase: {name: solid-db, property: password}
+
+  - type: cron
+    name: solid-expire-solids
+    runtime: docker
+    plan: 0.5c-512mb
+    region: virginia
+    branch: main
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    schedule: "*/15 * * * *"    # auto-withdraw open asks past their expiry
+    dockerCommand: python manage.py expire_solids
+    envVars:
+      - fromGroup: solid-shared
+      - key: ROLE
+        value: cron             # entrypoint: wait for the DB, skip web-only steps
+      - key: POSTGRES_HOST
+        fromDatabase: {name: solid-db, property: host}
+      - key: POSTGRES_PORT
+        fromDatabase: {name: solid-db, property: port}
+      - key: POSTGRES_DB
+        fromDatabase: {name: solid-db, property: database}
+      - key: POSTGRES_USER
+        fromDatabase: {name: solid-db, property: user}
+      - key: POSTGRES_PASSWORD
+        fromDatabase: {name: solid-db, property: password}
+
+  - type: cron
+    name: solid-sweep-sessions
+    runtime: docker
+    plan: 0.5c-512mb
+    region: virginia
+    branch: main
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    schedule: "17 * * * *"      # hourly: purge expired sessions
+    dockerCommand: python manage.py sweep_sessions
+    envVars:
+      - fromGroup: solid-shared
+      - key: ROLE
+        value: cron             # entrypoint: wait for the DB, skip web-only steps
+      - key: POSTGRES_HOST
+        fromDatabase: {name: solid-db, property: host}
+      - key: POSTGRES_PORT
+        fromDatabase: {name: solid-db, property: port}
+      - key: POSTGRES_DB
+        fromDatabase: {name: solid-db, property: database}
+      - key: POSTGRES_USER
+        fromDatabase: {name: solid-db, property: user}
+      - key: POSTGRES_PASSWORD
+        fromDatabase: {name: solid-db, property: password}
+

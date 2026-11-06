@@ -12,9 +12,9 @@ from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.views import LoginView as BaseLoginView
 from django.contrib.gis.db.models.functions import Distance as GeoDistance
 from django.contrib.gis.measure import D
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Sum, When
-from django.http import Http404, HttpResponseForbidden, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -23,6 +23,7 @@ from django.views.decorators.http import require_POST
 
 from django.core.cache import cache
 
+from .cloudflare_access import access_enabled
 from .collectibles import earned_solids
 from .forms import (
     BidForm,
@@ -70,6 +71,18 @@ FEED_DEFAULT_RADIUS_MI = 50
 FEED_HOURS_PRESETS = (1, 3, 6, 12)
 FEED_PAGE_SIZE = 20  # keyset page size (server-fixed; no client-tunable limit)
 NOTIFICATIONS_PAGE_SIZE = 50  # most-recent slice shown on the notifications page
+
+
+def healthz(request):
+    """Liveness check for Render's health checks and the uptime monitor: "ok" if the app can
+    reach its database, 503 otherwise. Exempt from the Cloudflare Access check (see
+    core.cloudflare_access) and deliberately reveals nothing beyond up/down."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except DatabaseError:
+        return HttpResponse("db unavailable", status=503, content_type="text/plain")
+    return HttpResponse("ok", content_type="text/plain")
 
 
 def landing(request):
@@ -124,12 +137,18 @@ def welcome(request):
 def _client_ip(request):
     """The client's IP for the session audit columns, or None if it can't be trusted/parsed.
 
-    X-Forwarded-For is consulted only behind our own reverse proxy (settings.BEHIND_TLS_PROXY),
-    and then only its LAST hop — the address that proxy appended; earlier hops are supplied by
-    the client and trivially spoofed. Otherwise REMOTE_ADDR is used. The result is validated,
-    since the value lands in an inet column and a malformed header must not break login."""
+    When Cloudflare Access is enforced, every request that got this far carried a valid Access
+    token, i.e. came through Cloudflare, so Cloudflare's CF-Connecting-IP is the visitor's
+    address (with Cloudflare + Render both proxying, X-Forwarded-For's last hop would be
+    Cloudflare's edge). Otherwise X-Forwarded-For is consulted only behind our own reverse
+    proxy (settings.BEHIND_TLS_PROXY), and then only its LAST hop — the address that proxy
+    appended; earlier hops are supplied by the client and trivially spoofed. Otherwise
+    REMOTE_ADDR. The result is validated, since the value lands in an inet column and a
+    malformed header must not break login."""
     raw = request.META.get("REMOTE_ADDR")
-    if getattr(settings, "BEHIND_TLS_PROXY", False):
+    if access_enabled() and request.headers.get("Cf-Connecting-Ip"):
+        raw = request.headers["Cf-Connecting-Ip"].strip()
+    elif getattr(settings, "BEHIND_TLS_PROXY", False):
         forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
         hops = [h.strip() for h in forwarded.split(",") if h.strip()]
         if hops:

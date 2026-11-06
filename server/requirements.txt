@@ -8,3 +8,5 @@ requests==2.34.2
 gunicorn==23.0.0        # WSGI server for the container
 whitenoise==6.9.0       # in-process static-file serving (compressed + hashed)
 redis==5.2.1            # driver for Django's built-in RedisCache
+PyJWT[crypto]==2.15.1   # verifies Cloudflare Access tokens (core/cloudflare_access.py)
+cryptography==50.0.2    # RS256 for PyJWT
