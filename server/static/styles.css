@@ -168,7 +168,9 @@ textarea { min-height: 90px; resize: vertical; }
 .place-result:hover, .place-result.active { background: var(--accent-soft); color: var(--accent); }
 .place-status, .place-hint { margin-top: 5px; }
 .check { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; }
-.check input { margin-top: 3px; }
+.check input { margin-top: 3px; flex: none; }
+/* A checkbox's label sits beside it on the same line, so drop the stacked-label margins. */
+.check label { margin: 0; font-weight: 600; }
 
 /* Misc */
 .divider { height: 1px; background: var(--line); margin: 18px 0; }

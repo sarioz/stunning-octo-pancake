@@ -85,8 +85,8 @@ class SignupTests(TestCase):
     def test_agreements_marked_required_up_front(self):
         resp = self.client.get(reverse("signup"))
         self.assertContains(resp, "Required to join:")
-        self.assertContains(resp, "I confirm I am 18 or older. (required)")
-        self.assertContains(resp, "I understand no money changes hands on Solid. (required)")
+        self.assertContains(resp, "I confirm I am 18 or older.</label>")  # no "(required)", no colon
+        self.assertContains(resp, "I understand no money changes hands on Solid.</label>")
 
     def test_missing_agreements_say_which_and_block_signup(self):
         resp = self._post(agree_18="", agree_no_money="")

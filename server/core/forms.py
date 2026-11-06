@@ -116,16 +116,18 @@ class SignupForm(HomePickerMixin, forms.Form):
         widget=forms.DateInput(attrs={"type": "date"}),
         help_text="You must be 18 or older. We keep only your birth year.",
     )
-    # Both agreements are prerequisites of use; the template marks them required up front, and
-    # these messages say which one was missed (rather than a generic "This field is required.").
+    # Both agreements are prerequisites of use. The template says so up front ("Required to
+    # join"), and these messages say which one was missed (not a generic "field is required").
     agree_18 = forms.BooleanField(
         required=True,
-        label="I confirm I am 18 or older. (required)",
+        label="I confirm I am 18 or older.",
+        label_suffix="",  # a sentence, not a field name: no trailing colon
         error_messages={"required": "You must confirm you're 18 or older to sign up."},
     )
     agree_no_money = forms.BooleanField(
         required=True,
-        label="I understand no money changes hands on Solid. (required)",
+        label="I understand no money changes hands on Solid.",
+        label_suffix="",
         error_messages={
             "required": "You must agree that no money changes hands to sign up."
         },
