@@ -33,6 +33,7 @@ class SignupTests(TestCase):
             "name": "New User",
             "username": "newuser",
             "password": "brave-otter-92",
+            "password2": "brave-otter-92",
             "date_of_birth": "1990-05-01",
             "home_lat": "40.74851885",
             "home_lon": "-73.98363927",
@@ -76,7 +77,7 @@ class SignupTests(TestCase):
         for field, pw in (("username", "riverajordan1"), ("name", "jordanrivera")):
             with self.subTest(field=field):
                 resp = self._post(
-                    name="Jordan Rivera", username="riverajordan1", password=pw
+                    name="Jordan Rivera", username="riverajordan1", password=pw, password2=pw
                 )
                 self.assertEqual(resp.status_code, 200)
                 self.assertContains(resp, "too similar")
@@ -94,6 +95,22 @@ class SignupTests(TestCase):
         self.assertContains(resp, "You must confirm you&#x27;re 18 or older to sign up.")
         self.assertContains(resp, "You must agree that no money changes hands to sign up.")
         self.assertFalse(User.objects.exists())
+
+    def test_password_must_be_confirmed(self):
+        resp = self._post(password2="brave-otter-93")  # one-character typo
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "The passwords don&#x27;t match.")
+        self.assertFalse(User.objects.exists())
+        resp = self._post(password2="")
+        self.assertContains(resp, "This field is required.")
+        self.assertFalse(User.objects.exists())
+
+    def test_password_fields_offer_show_toggle(self):
+        resp = self.client.get(reverse("signup"))
+        self.assertContains(resp, 'name="password2"')
+        self.assertContains(resp, "Confirm password")
+        self.assertEqual(resp.content.decode().count("data-reveal"), 2)  # both fields
+        self.assertContains(resp, "reveal_password.js")
 
     def test_signup_form_has_no_email_field(self):
         resp = self.client.get(reverse("signup"))

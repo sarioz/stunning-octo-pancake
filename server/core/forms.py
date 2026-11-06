@@ -110,7 +110,13 @@ class SignupForm(HomePickerMixin, forms.Form):
     password = forms.CharField(
         # No field-level min_length: the length rule lives in AUTH_PASSWORD_VALIDATORS, and
         # the rules shown on the page are generated from those validators (password_rules).
-        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "data-reveal": ""}),
+    )
+    # Typed twice: there's no self-service password reset yet, so a typo at signup would
+    # otherwise lock the account for good.
+    password2 = forms.CharField(
+        label="Confirm password",
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "data-reveal": ""}),
     )
     date_of_birth = forms.DateField(
         widget=forms.DateInput(attrs={"type": "date"}),
@@ -155,6 +161,13 @@ class SignupForm(HomePickerMixin, forms.Form):
         if age < 18:
             raise forms.ValidationError("You must be at least 18 to use Solid.")
         return dob
+
+    def clean(self):
+        cleaned = super().clean()  # HomePickerMixin validates the home pick
+        pw, pw2 = cleaned.get("password"), cleaned.get("password2")
+        if pw and pw2 and pw != pw2:
+            self.add_error("password2", "The passwords don't match.")
+        return cleaned
 
     @property
     def password_rules(self):
