@@ -45,7 +45,9 @@ to award prematurely or let drift:
    "Platonic solids" lives in the subtitle where the word is unambiguous) — the five shapes,
    full-color when earned and greyscale otherwise, each labelled with what it represents. *[built]*
 2. A **"tetrahedron moment"** at signup — a small welcome flourish. *[built]* Signup redirects
-   once to `/welcome/`: the tetrahedron shown large and **still** (no animation, by choice),
+   once to `/welcome/`, and the page is shown **only that once** (a session flag set at signup
+   is consumed on view; any later visit goes to the feed, since by then the member may hold
+   other solids): the tetrahedron shown large and **still** (no animation, by choice),
    a first-name greeting, one line on the four still to collect ("four more", no counter or progress bar), a primary
    **Ask for a solid →** and a secondary **Browse the feed**; the copy points to the profile page
    (linked) as where the solids can be seen.

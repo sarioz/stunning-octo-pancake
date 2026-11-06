@@ -1,6 +1,8 @@
 from django.test import TestCase
 from django.urls import reverse
 
+from core.views import WELCOME_PENDING_KEY
+
 from .factories import make_user
 
 
@@ -10,6 +12,13 @@ class WelcomeTests(TestCase):
     def setUp(self):
         self.user = make_user("jordan", "Jordan Rivera")
         self.client.login(username="jordan", password="pw-jordan")
+        self._arm()
+
+    def _arm(self):
+        # What signup does: mark this session as owed the one-time welcome.
+        session = self.client.session
+        session[WELCOME_PENDING_KEY] = True
+        session.save()
 
     def test_names_the_tetrahedron_and_greets_by_first_name(self):
         resp = self.client.get(reverse("welcome"))
@@ -38,3 +47,25 @@ class WelcomeTests(TestCase):
         resp = self.client.get(reverse("welcome"))
         self.assertEqual(resp.status_code, 302)
         self.assertIn(reverse("login"), resp.url)
+
+
+class WelcomeShownOnceTests(TestCase):
+    """/welcome/ is only for the moment right after signup: later the member may already
+    hold other solids, so "your first solid" / "four more to collect" would be wrong."""
+
+    SIGNUP = {
+        "name": "Jo Rivera", "username": "jorivera", "password": "brave-otter-92",
+        "password2": "brave-otter-92", "date_of_birth": "1990-05-01",
+        "agree_18": "on", "agree_no_money": "on",
+    }
+
+    def test_signup_lands_on_welcome_once_then_feed(self):
+        resp = self.client.post(reverse("signup"), self.SIGNUP)
+        self.assertRedirects(resp, reverse("welcome"))  # follows: welcome rendered 200
+        again = self.client.get(reverse("welcome"))  # refresh / revisit
+        self.assertRedirects(again, reverse("feed"))
+
+    def test_existing_member_cannot_visit_welcome(self):
+        make_user("veteran", "Val Veteran")
+        self.client.login(username="veteran", password="pw-veteran")
+        self.assertRedirects(self.client.get(reverse("welcome")), reverse("feed"))

@@ -93,19 +93,31 @@ def signup(request):
                 form.add_error("username", "That username is taken.")
             else:
                 login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-                return redirect("welcome")  # the one-time "tetrahedron moment"
+                # The one-time "tetrahedron moment": only a fresh signup may see /welcome/.
+                request.session[WELCOME_PENDING_KEY] = True
+                return redirect("welcome")
         home_picker = _picker_from_post(request.POST, "home")
     else:
         form = SignupForm()
     return render(request, "signup.html", {"form": form, "home_picker": home_picker})
 
 
+# Session flag set by signup and consumed by the welcome page, so it's shown exactly once.
+WELCOME_PENDING_KEY = "_welcome_pending"
+
+
 @login_required
 def welcome(request):
     """The "tetrahedron moment": the acknowledgment after signup (create-style actions get
     one — see DECISIONS.md). Joining earns the first Platonic solid; the page names it, says
-    there are five firsts to collect (no counter or progress — see design/platonic-solids.md),
-    and leads with asking for help. Signup redirects here once; revisiting is harmless."""
+    there are four more firsts to collect (no counter or progress — see
+    design/platonic-solids.md), and leads with asking for help.
+
+    Shown once, straight after signup: the flag signup sets is consumed here, and any other
+    visit redirects to the feed — by then the member may already have other solids, which
+    would make "your first solid" and "four more to collect" wrong."""
+    if not request.session.pop(WELCOME_PENDING_KEY, False):
+        return redirect("feed")
     return render(request, "welcome.html")
 
 
