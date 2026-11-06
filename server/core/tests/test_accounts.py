@@ -82,6 +82,19 @@ class SignupTests(TestCase):
                 self.assertContains(resp, "too similar")
         self.assertFalse(User.objects.exists())
 
+    def test_agreements_marked_required_up_front(self):
+        resp = self.client.get(reverse("signup"))
+        self.assertContains(resp, "Required to join:")
+        self.assertContains(resp, "I confirm I am 18 or older. (required)")
+        self.assertContains(resp, "I understand no money changes hands on Solid. (required)")
+
+    def test_missing_agreements_say_which_and_block_signup(self):
+        resp = self._post(agree_18="", agree_no_money="")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "You must confirm you&#x27;re 18 or older to sign up.")
+        self.assertContains(resp, "You must agree that no money changes hands to sign up.")
+        self.assertFalse(User.objects.exists())
+
     def test_signup_form_has_no_email_field(self):
         resp = self.client.get(reverse("signup"))
         self.assertContains(resp, 'name="username"')
