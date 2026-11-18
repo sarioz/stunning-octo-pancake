@@ -20,7 +20,7 @@ envVarGroups:
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: LOCATIONIQ_API_KEY
-        sync: false
+        sync: false             # not prompted for in a group: add it by hand in the dashboard
       - key: GEOCODER_ALLOW_STUB
         value: "0"
 
@@ -46,8 +46,9 @@ services:
         value: "0"              # done by preDeployCommand
       - key: WEB_CONCURRENCY
         value: "2"              # gunicorn workers sized for 512 MB
-      # .onrender.com stays allowed for Render's health checks until the custom domain is
-      # verified; Cloudflare Access still gates every other request (core/cloudflare_access.py).
+      # .onrender.com stays allowed even with the Render subdomain disabled, so Render's own
+      # health checks can't be rejected as a disallowed host; Cloudflare Access still gates every
+      # other request (core/cloudflare_access.py).
       - key: DJANGO_ALLOWED_HOSTS
         value: wesolid.co,.onrender.com
       - key: DJANGO_CSRF_TRUSTED_ORIGINS
