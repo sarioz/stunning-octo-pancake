@@ -73,16 +73,22 @@ FEED_PAGE_SIZE = 20  # keyset page size (server-fixed; no client-tunable limit)
 NOTIFICATIONS_PAGE_SIZE = 50  # most-recent slice shown on the notifications page
 
 
+# The body /healthz returns when healthy. Deliberately a word that appears on no other page (in
+# particular not on Cloudflare's Access login page, which a redirect would land on), so the uptime
+# monitor's keyword check can't be satisfied by anything but this view.
+HEALTHZ_OK_BODY = "solid-healthy"
+
+
 def healthz(request):
-    """Liveness check for Render's health checks and the uptime monitor: "ok" if the app can
-    reach its database, 503 otherwise. Exempt from the Cloudflare Access check (see
+    """Liveness check for Render's health checks and the uptime monitor: HEALTHZ_OK_BODY if the
+    app can reach its database, 503 otherwise. Exempt from the Cloudflare Access check (see
     core.cloudflare_access) and deliberately reveals nothing beyond up/down."""
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
     except DatabaseError:
         return HttpResponse("db unavailable", status=503, content_type="text/plain")
-    return HttpResponse("ok", content_type="text/plain")
+    return HttpResponse(HEALTHZ_OK_BODY, content_type="text/plain")
 
 
 def landing(request):

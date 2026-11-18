@@ -11,6 +11,7 @@ from django.urls import reverse
 from core import cloudflare_access
 from core.models import Session
 from core.sessions import hash_key
+from core.views import HEALTHZ_OK_BODY
 from .factories import make_user
 
 TEAM = "wesolid"
@@ -88,7 +89,7 @@ class AccessEnforcedTests(TestCase):
     def test_healthz_is_exempt(self):
         resp = self._get("/healthz")
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.content, b"ok")
+        self.assertEqual(resp.content.decode(), HEALTHZ_OK_BODY)
 
     def test_team_domain_accepts_full_hostname(self):
         with override_settings(CF_ACCESS_TEAM_DOMAIN="wesolid.cloudflareaccess.com"):
@@ -121,7 +122,7 @@ class HealthzTests(TestCase):
     def test_ok_when_database_answers(self):
         resp = self.client.get("/healthz")
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.content, b"ok")
+        self.assertEqual(resp.content.decode(), HEALTHZ_OK_BODY)
 
     def test_503_when_database_unreachable(self):
         with patch("core.views.connection.cursor", side_effect=DatabaseError("down")):

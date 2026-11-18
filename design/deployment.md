@@ -25,7 +25,8 @@ tester ──HTTPS──▶ Cloudflare (DNS, proxy, Access login) ──▶ Rend
   the app itself rejects any request without a valid Access token (`core/cloudflare_access.py`,
   enabled by `CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD`), so a request that reaches Render without
   going through Cloudflare gets 403. Only `/healthz` is exempt.
-- **Health and alerts:** `/healthz` returns `ok` if the database answers. Render restarts an
+- **Health and alerts:** `/healthz` returns `HEALTHZ_OK_BODY` (`core/views.py`) if the database
+  answers. Render restarts an
   unhealthy instance and emails you; an external uptime monitor alerts you if the site stops
   answering.
 
@@ -89,7 +90,10 @@ there's no Cloudflare in front of it yet.
 ### 4. Monitoring (~10 min)
 
 - Create an uptime monitor (UptimeRobot or Better Stack, free tier) for
-  `https://wesolid.co/healthz`, every 5 minutes, alerting by email and phone push.
+  `https://wesolid.co/healthz`, every 5 minutes, alerting by email and phone push. Make it a
+  **keyword** monitor that alerts when the body lacks `HEALTHZ_OK_BODY` (`core/views.py`): a plain
+  HTTP monitor follows Access's redirect to its login page (200) and would stay green for any
+  path, and that page contains short words like "ok" many times.
 - Render already emails on failed deploys and automatic restarts; check your notification
   settings in the workspace.
 
@@ -98,7 +102,8 @@ there's no Cloudflare in front of it yet.
 - [ ] An approved email gets through the Access login; an unapproved one is refused.
 - [ ] `curl https://<service>.onrender.com/login/` (before disabling the subdomain) returns 403:
       the origin rejects requests that skipped Cloudflare.
-- [ ] `https://wesolid.co/healthz` shows `ok`, and the uptime monitor is green.
+- [ ] `https://wesolid.co/healthz` shows `HEALTHZ_OK_BODY`, and the uptime monitor is green; pointing
+      it at a bad path turns it red.
 - [ ] Both cron jobs show successful runs in Render's logs.
 - [ ] Sign up, post an ask, bid, choose, message and resolve on `wesolid.co`.
 - [ ] Stop the local Cloudflare Quick Tunnel stack.
