@@ -86,6 +86,12 @@ there's no Cloudflare in front of it yet.
    `wesolid.co` (the `onrender.com` URL then returns Render's 404). Keep `.onrender.com` in
    `DJANGO_ALLOWED_HOSTS`: it costs nothing once the subdomain is off, and it avoids any risk of
    Render's internal health checks being rejected as a disallowed host.
+6. **`www`:** Render adds `www.wesolid.co` automatically and redirects it (301) to `wesolid.co`.
+   Add `CNAME` `www` → the same `….onrender.com` host, **DNS only**; until Render verifies it,
+   `www` shows Cloudflare's "DNS points to prohibited IP" (Error 1000), so click **Verify** in
+   Custom Domains. Once the certificate is issued, switch it to **Proxied**. No Access
+   application or `DJANGO_ALLOWED_HOSTS` entry is needed: `www` only ever answers with the
+   redirect, and the app never sees that hostname.
 
 ### 4. Monitoring (~10 min)
 
