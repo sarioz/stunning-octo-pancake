@@ -119,6 +119,16 @@ there's no Cloudflare in front of it yet.
 - **Deploy:** push to `main` (auto-deploy). **Roll back:** Render → service → Deploys → pick an
   earlier deploy → Redeploy.
 - **Add or remove a tester:** edit the Allow policy's email list in Cloudflare Access.
+- **Several accounts per tester:** the Access email and Solid accounts are separate, so one
+  approved email can sign in to any number of Solid accounts (each with its own username). Once
+  email verification ships, each *verified* in-app address belongs to one account; testers who
+  want several can use `+tags`, e.g. `pat+one@gmail.com` and `pat+two@gmail.com`, which land in
+  the same inbox (Gmail, Outlook and Fastmail support this; some providers don't). Suggested
+  wording for the invitation:
+
+  > To try Solid from both sides (asking and helping), you can create more than one account:
+  > each needs its own username. If you later add an email address to them, give each a
+  > different one; a `+tag` works, like `you+helper@gmail.com`, and still arrives in your inbox.
 - **Backups:** Render Postgres point-in-time recovery (past 3 days on the Hobby workspace) plus
   daily logical backups kept 7 days. Restores run from the database's Recovery page.
 - **Cost:** about $15/month (web `0.5c-512mb` + Postgres `0.1c-256mb` + two cron jobs at their
