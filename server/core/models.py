@@ -46,8 +46,9 @@ class UserManager(BaseUserManager):
         if not username:
             raise ValueError("Username is required")
         email = extra.pop("email", None)
-        if email:  # optional; stored lowercased so uniqueness is case-insensitive
+        if email:  # optional; `email` holds only a verified address (see User.email)
             extra["email"] = self.normalize_email(email).lower()
+            extra.setdefault("email_verified_at", timezone.now())
         user = self.model(username=username.lower(), **extra)
         user.set_password(password)
         user.save(using=self._db)
@@ -84,9 +85,16 @@ class User(AbstractBaseUser, PermissionsMixin):
     # PRIVATE sign-in handle — never shown to other members (they see name + location).
     username = models.CharField(max_length=USERNAME_MAX_LENGTH, unique=True)
     name = models.CharField(max_length=120)  # display name, shown to others
-    # Optional; unique among accounts that have one (Postgres UNIQUE ignores NULLs).
+    # The VERIFIED address only (NULL = none), so UNIQUE here means "one verified email per
+    # account" (Postgres UNIQUE ignores NULLs). An address awaiting confirmation lives in
+    # pending_email, which isn't unique: an unconfirmed claim blocks no one. See design/email.md.
     email = models.EmailField(unique=True, null=True, blank=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
+    pending_email = models.EmailField(null=True, blank=True)
+    # Last send of each kind, for the per-user cooldowns (core.emails); stored on the row so
+    # they hold across gunicorn workers without a shared cache.
+    pending_email_sent_at = models.DateTimeField(null=True, blank=True)
+    password_reset_sent_at = models.DateTimeField(null=True, blank=True)
 
 
     # Location: PRIVATE precise point (matching) vs PUBLIC coarse label (display)
@@ -120,6 +128,19 @@ class User(AbstractBaseUser, PermissionsMixin):
                 name="username_lowercase_alnum",
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        # Addresses are compared case-insensitively: store them lowercased on every path
+        # (signup, the email flow, Django admin edits). No other normalization (design/email.md).
+        if self.email:
+            self.email = self.email.strip().lower()
+            # `email` is the verified address by definition: one set directly (an admin edit,
+            # createsuperuser) counts as verified now.
+            if self.email_verified_at is None:
+                self.email_verified_at = timezone.now()
+        if self.pending_email:
+            self.pending_email = self.pending_email.strip().lower()
+        super().save(*args, **kwargs)
 
     @property
     def initials(self):

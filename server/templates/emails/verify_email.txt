@@ -1,0 +1,12 @@
+{% autoescape off %}Hi {{ user.name.split.0 }},
+
+To confirm {{ user.pending_email }} as the email address for your Solid account, open this link:
+
+{{ link }}
+
+It works for {{ valid_for }}. Once confirmed, you can use this address to reset your password.
+
+If you didn't ask for this, you can ignore this email: nothing changes unless the link is opened.
+
+Solid
+{% endautoescape %}

@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django.contrib.gis",
     "django.contrib.postgres",  # GinIndex/GistIndex support
+    "anymail",  # transactional email via Postmark (see the Email section below)
     "core",
 ]
 
@@ -134,6 +135,23 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Auth flow
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "feed"
+
+# --- Email (design/email.md) ---
+# Postmark via django-anymail when POSTMARK_SERVER_TOKEN is set (production); otherwise the
+# console backend prints messages to the server log (dev). Tests always use Django's locmem.
+POSTMARK_SERVER_TOKEN = os.environ.get("POSTMARK_SERVER_TOKEN", "")
+if POSTMARK_SERVER_TOKEN:
+    EMAIL_BACKEND = "anymail.backends.postmark.EmailBackend"
+    ANYMAIL = {"POSTMARK_SERVER_TOKEN": POSTMARK_SERVER_TOKEN}
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Solid <hello@wesolid.co>")
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+# Links in emails are built from this fixed origin, never from the request's Host header, so a
+# forged Host can't poison a reset link. No trailing slash.
+SITE_ORIGIN = os.environ.get("SITE_ORIGIN", "http://localhost:8000").rstrip("/")
+# How long a password-reset link stays valid (seconds; Django's setting).
+PASSWORD_RESET_TIMEOUT = 60 * 60
 LOGOUT_REDIRECT_URL = "landing"
 
 # Geocoding (see core/geocoding.py). With a key, the LocationIQ provider is used;

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{% if user.email %}Change{% else %}Add{% endif %} email · Solid{% endblock %}
+{% block content %}
+<p><a class="muted small" href="{% url 'account' %}">← Account &amp; security</a></p>
+<h1>{% if user.email %}Change your email{% else %}Add an email{% endif %}</h1>
+<p class="sub">We'll send a link to confirm it. Your email is used only to reset your password, and other members never see it.{% if user.email %} {{ user.email }} keeps working until the new address is confirmed.{% endif %}</p>
+<div class="card" style="max-width:420px;">
+  <form method="post" novalidate>{% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn" type="submit">Send confirmation link</button>
+  </form>
+</div>
+{% endblock %}

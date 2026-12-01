@@ -1,7 +1,8 @@
 # Email: verified addresses and password reset
 
-**Status: draft for review.** Nothing here is built yet. The provider side is done: Postmark (Free
-plan), domain `wesolid.co`, DKIM, Return-Path and DMARC verified (see `deployment.md`).
+**Status: built** (`core/emails.py`, views in `core/views.py`, tests in
+`core/tests/test_email.py`). The provider side is set up as described in `deployment.md` → Email.
+Where the build differs from the first draft, this doc has been updated to match.
 
 ## Scope
 
@@ -57,6 +58,8 @@ Both kinds are **stateless**: signed with `SECRET_KEY`, no table, no cleanup job
   - clears `pending_email`;
   - if another account verified the address in the meantime, the UNIQUE constraint rejects it
     and we show "That address is already in use".
+- **Following a verification link** confirms on `GET`. It needs no login, and nothing outside
+  Cloudflare Access can reach it, so a mail scanner prefetching links can't trigger it.
 - **Reset:** Django's built-in `PasswordResetTokenGenerator`, valid for
   `PASSWORD_RESET_TIMEOUT`. It is **single-use** by construction: it covers the password hash,
   so it dies once the password changes, and it also dies on the next login.
@@ -70,13 +73,15 @@ Both kinds are **stateless**: signed with `SECRET_KEY`, no table, no cleanup job
 - Swapping provider later = a new backend setting and new DNS records.
 - **Synchronous**, inside the request: a Postmark API call takes a fraction of a second, and our
   volume doesn't justify a queue.
-- **From:** `Solid <hello@wesolid.co>`. Plain-text body plus a minimal HTML version.
+- **From:** `Solid <hello@wesolid.co>`. **Plain text only**: short messages, and mail clients
+  make the links clickable.
 - **Links are built from a `SITE_ORIGIN` setting** (`https://wesolid.co`), never from the
   request's Host header, so a forged Host can't poison a reset link.
 - **When a send fails** (Postmark down, or the Free plan's monthly cap is reached):
-  - we catch anymail's error, log it, and show "We couldn't send the email right now. Please try
-    again later.";
-  - no 500 error page, and the cooldown isn't started.
+  - we catch the error and log it; there's no 500 error page, and the cooldown isn't started;
+  - adding an email shows "We couldn't send the email right now. Please try again later.";
+  - a reset request shows its usual answer, which already says to try again later if nothing
+    arrives. Saying it failed would reveal that the account exists.
 - **Cooldowns** (`EMAIL_VERIFY_RESEND_COOLDOWN`, `PASSWORD_RESET_COOLDOWN`):
   - per user, stored in the columns above, so they hold across gunicorn workers without Redis;
   - they cap how much one person can spend of the monthly quota or flood an inbox;
@@ -102,17 +107,17 @@ Both kinds are **stateless**: signed with `SECRET_KEY`, no table, no cleanup job
   mail). It is also declared `sync: false` in `render.yaml` for completeness.
 - `SITE_ORIGIN` goes in `render.yaml` (not secret).
 
-## Decisions for you
+## Decided (2026-12-01)
 
-1. **Token lifetimes and cooldowns.** Proposed:
-   - verification links valid for 24 hours;
-   - reset links valid for 1 hour;
-   - a resend or reset at most every 2 minutes per user.
+- **Lifetimes and cooldowns:** `EMAIL_VERIFY_MAX_AGE`, `PASSWORD_RESET_TIMEOUT` (a Django
+  setting), `EMAIL_VERIFY_RESEND_COOLDOWN` and `PASSWORD_RESET_COOLDOWN` in `core/emails.py` and
+  `config/settings.py`. The cooldown also applies across addresses, so alternating between two
+  addresses can't flood either one.
+- **From `hello@wesolid.co`**, with replies forwarded to the owner's inbox by Cloudflare Email
+  Routing. The change-of-address notice asks the recipient to reply if they didn't make the
+  change.
+- **The welcome page** has a one-line tip to add an email, as well as the Account page.
 
-   Once built, these values live only in the constants.
-2. **From address `hello@wesolid.co`, and replies.** Should replies reach you?
-   - **Yes:** turn on Cloudflare Email Routing (free) to forward `hello@` to your inbox. It adds
-     MX records and replaces the root SPF record, which doesn't affect Postmark.
-   - **No:** use `noreply@wesolid.co`.
-3. **Nudge after signup?** A one-line "Add an email so you can reset your password" on the
-   welcome page, in addition to the Account page. Proposed: yes.
+Known limit: the per-user cooldown doesn't stop one person requesting resets for many different
+usernames. Behind Cloudflare Access only invited testers can reach the form, so that's acceptable
+for the beta; add a per-IP limit before opening signups.

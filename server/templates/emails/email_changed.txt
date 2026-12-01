@@ -1,0 +1,10 @@
+{% autoescape off %}Hi {{ user.name.split.0 }},
+
+The email address on your Solid account was changed to {{ new_address }}. Password reset emails now go there, not to this address.
+
+If you made this change, there's nothing more to do.
+
+If you didn't, someone may have access to your account. Reply to this email and let us know.
+
+Solid
+{% endautoescape %}

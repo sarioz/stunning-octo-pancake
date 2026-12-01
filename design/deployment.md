@@ -135,15 +135,24 @@ there's no Cloudflare in front of it yet.
   $1 minimum); Cloudflare Access is free at this size. Re-check Render's pricing, which changed on
   2026-08-01.
 
-## Email (next, after the deployment)
+## Email
 
-The domain unblocks email: add-and-verify an address, password reset by email, later email
-notifications. Setup on the provider side:
+Postmark sends the verification, password-reset and change-of-address emails (`email.md`).
+Set up on 2026-12-01:
 
-1. Create an account with a transactional email provider (e.g. Postmark, Amazon SES, Resend).
-2. In Cloudflare DNS for `wesolid.co`, add the provider's **DKIM** records and its **SPF** /
-   return-path record, plus a **DMARC** TXT record at `_dmarc` (start with `p=none`).
-3. Add the provider's API key to Render as a `sync: false` secret.
-
-The domain was registered on 2026-11-03; new domains get extra spam scrutiny, so set up the DNS
-records early and start with low-volume mail (verification and reset messages).
+1. **Postmark** (Free plan: a hard monthly cap, no overage): domain `wesolid.co`, approved for
+   sending to any address.
+2. **Cloudflare DNS:**
+   - Postmark's **DKIM** TXT record (`<selector>pm._domainkey`) and the **Return-Path** `CNAME`
+     `pm-bounces` → `pm.mtasv.net`, **DNS only**.
+   - Cloudflare's parked-domain records stay: root `v=spf1 -all` (Postmark's SPF runs on
+     `pm-bounces`) and the `*._domainkey` wildcard (the specific selector wins).
+   - Its `_dmarc` record was changed to `v=DMARC1; p=reject; sp=reject; adkim=r; aspf=r;`.
+     Relaxed alignment lets SPF via `pm-bounces` count as well as DKIM, so each email has two
+     independent passes.
+3. **Render:** add `POSTMARK_SERVER_TOKEN` (Postmark → Servers → the server → API Tokens) to
+   **`solid-web`** → Environment by hand, **before** deploying the email code. Without it the app
+   falls back to printing emails to its log, so nobody would receive them. `SITE_ORIGIN` comes
+   from `render.yaml`.
+4. **Check:** add an email on `wesolid.co` and confirm the link arrives, then request a reset.
+   Postmark → Activity shows each message and whether it was delivered.

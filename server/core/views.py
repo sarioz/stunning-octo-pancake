@@ -10,13 +10,14 @@ from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.views import LoginView as BaseLoginView
+from django.contrib.auth.views import PasswordResetConfirmView
 from django.contrib.gis.db.models.functions import Distance as GeoDistance
 from django.contrib.gis.measure import D
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Sum, When
 from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
@@ -25,12 +26,16 @@ from django.core.cache import cache
 
 from .cloudflare_access import access_enabled
 from .collectibles import earned_solids
+from . import emails
 from .forms import (
+    AddEmailForm,
     BidForm,
     DeactivateAccountForm,
     EditProfileForm,
     LoginForm,
+    PasswordResetRequestForm,
     ReportForm,
+    ResetPasswordForm,
     ResolveForm,
     SignupForm,
     SolidForm,
@@ -515,6 +520,150 @@ def change_password(request):
     else:
         form = PasswordChangeForm(request.user)
     return render(request, "change_password.html", {"form": form})
+
+
+# --- Email: add/verify, password reset (design/email.md) --------------------------------
+
+EMAIL_SEND_FAILED_MSG = "We couldn't send the email right now. Please try again later."
+EMAIL_COOLDOWN_MSG = "We just sent you an email. Please wait a couple of minutes before asking again."
+
+
+def _send_pending_verification(user, now):
+    """Send the verification email for user.pending_email (user row locked by the caller).
+    Returns "sent", "cooldown" or "failed"; on "sent" the caller saves the user.
+
+    If another account has already verified the address, nothing is sent but the outcome is
+    still "sent": the page must look the same either way, so it reveals nothing about other
+    accounts (confirming would fail anyway: `email` is UNIQUE)."""
+    if emails.cooling_down(user.pending_email_sent_at, emails.EMAIL_VERIFY_RESEND_COOLDOWN, now):
+        return "cooldown"
+    taken = User.objects.filter(email=user.pending_email).exclude(pk=user.pk).exists()
+    if not taken and not emails.send_verification(user):
+        return "failed"
+    user.pending_email_sent_at = now
+    return "sent"
+
+
+@login_required
+def add_email(request):
+    """Add or change the account's email: it's held as pending until the link is followed;
+    any current verified address keeps working meanwhile."""
+    form = AddEmailForm(request.user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=request.user.pk)
+            # The cooldown applies across addresses too, so alternating between two can't
+            # flood either inbox.
+            user.pending_email = form.cleaned_data["email"]
+            outcome = _send_pending_verification(user, timezone.now())
+            if outcome == "sent":
+                user.save(update_fields=["pending_email", "pending_email_sent_at"])
+        if outcome == "sent":
+            messages.success(
+                request,
+                f"Check {form.cleaned_data['email']} for a link to confirm it.",
+            )
+            return redirect("account")
+        messages.error(request, EMAIL_COOLDOWN_MSG if outcome == "cooldown" else EMAIL_SEND_FAILED_MSG)
+    return render(request, "add_email.html", {"form": form})
+
+
+@login_required
+@require_POST
+def resend_verification(request):
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        if not user.pending_email:
+            return redirect("account")
+        outcome = _send_pending_verification(user, timezone.now())
+        if outcome == "sent":
+            user.save(update_fields=["pending_email_sent_at"])
+    if outcome == "sent":
+        messages.success(request, f"We sent a new link to {user.pending_email}.")
+    else:
+        messages.error(request, EMAIL_COOLDOWN_MSG if outcome == "cooldown" else EMAIL_SEND_FAILED_MSG)
+    return redirect("account")
+
+
+def verify_email(request, token):
+    """Follow a verification link: the pending address becomes the verified one. No login
+    needed (the signed token names the account); a link is only good while it matches the
+    account's current pending address."""
+    after = "account" if request.user.is_authenticated else "login"
+    parsed = emails.read_verify_token(token)
+    if parsed is None:
+        messages.error(request, "That link is invalid or has expired. You can send a new one from Account & security.")
+        return redirect(after)
+    user_id, address = parsed
+    now = timezone.now()
+    with transaction.atomic():
+        user = User.objects.select_for_update().filter(pk=user_id, is_active=True).first()
+        if user is None or user.pending_email != address:
+            messages.error(request, "That link is no longer valid: it was replaced by a newer one, or already used.")
+            return redirect(after)
+        old_address = user.email
+        user.email, user.email_verified_at = address, now
+        user.pending_email = user.pending_email_sent_at = None
+        try:
+            with transaction.atomic():
+                user.save(update_fields=["email", "email_verified_at", "pending_email", "pending_email_sent_at"])
+        except IntegrityError:  # another account verified it first
+            User.objects.filter(pk=user.pk).update(pending_email=None, pending_email_sent_at=None)
+            messages.error(request, "That address is already in use on another account.")
+            return redirect(after)
+        # The address is now taken: drop other accounts' unconfirmed claims on it.
+        User.objects.filter(pending_email=address).exclude(pk=user.pk).update(
+            pending_email=None, pending_email_sent_at=None
+        )
+    if old_address and old_address != address:
+        emails.send_email_changed_notice(old_address, user)  # best effort; logged on failure
+    messages.success(request, f"Email confirmed: {address}.")
+    return redirect(after)
+
+
+def password_reset_request(request):
+    """Ask for a reset link by username or email. The answer is the same whether or not an
+    account matches, has a verified email, is cooling down, or the send failed: no
+    enumeration. (A failure is logged.)"""
+    form = PasswordResetRequestForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        match = form.matching_user()
+        if match is not None:
+            with transaction.atomic():
+                user = User.objects.select_for_update().get(pk=match.pk)
+                now = timezone.now()
+                if not emails.cooling_down(user.password_reset_sent_at, emails.PASSWORD_RESET_COOLDOWN, now):
+                    if emails.send_password_reset(user):
+                        user.password_reset_sent_at = now
+                        user.save(update_fields=["password_reset_sent_at"])
+        messages.success(
+            request,
+            "If that matches an account with a confirmed email address, we've sent it a link "
+            "to reset the password. If nothing arrives in a few minutes, check your spam "
+            "folder or try again later.",
+        )
+        return redirect("login")
+    return render(request, "password_reset.html", {"form": form})
+
+
+class ResetPasswordConfirmView(PasswordResetConfirmView):
+    """Django's reset-link view (it moves the token out of the URL before showing the form,
+    and the token is single-use by construction), plus: deactivated accounts can't reset, and
+    a reset signs the account out everywhere."""
+
+    form_class = ResetPasswordForm
+    template_name = "password_reset_confirm.html"
+    success_url = reverse_lazy("login")
+
+    def get_user(self, uidb64):
+        user = super().get_user(uidb64)
+        return user if user is not None and user.is_active else None
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        Session.objects.filter(user=form.user).delete()
+        messages.success(self.request, "Your password has been reset. Sign in with your new password.")
+        return response
 
 
 @login_required

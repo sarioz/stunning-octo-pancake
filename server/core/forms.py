@@ -2,7 +2,7 @@ import re
 from datetime import date, timedelta
 
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm
 from django.contrib.auth.password_validation import (
     password_validators_help_texts,
     validate_password,
@@ -112,8 +112,8 @@ class SignupForm(HomePickerMixin, forms.Form):
         # the rules shown on the page are generated from those validators (password_rules).
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "data-reveal": ""}),
     )
-    # Typed twice: there's no self-service password reset yet, so a typo at signup would
-    # otherwise lock the account for good.
+    # Typed twice: password reset needs a verified email, which is optional and added later,
+    # so a typo at signup could otherwise lock the account for good.
     password2 = forms.CharField(
         label="Confirm password",
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password", "data-reveal": ""}),
@@ -372,3 +372,68 @@ class ResolveForm(forms.Form):
         label="Actual hours",
         help_text="Time actually spent, in whole hours. Recorded before resolving — this can't be undone.",
     )
+
+
+class AddEmailForm(forms.Form):
+    """Add or change the account's email. Step-up: the current password is required, so a
+    hijacked session alone can't add an address and then reset the password."""
+
+    email = forms.EmailField(
+        label="Email address",
+        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+    )
+    password = forms.CharField(
+        label="Your current password",
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password", "data-reveal": ""}),
+    )
+
+    def __init__(self, user, *args, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if email == self.user.email:
+            raise forms.ValidationError("That's already your email address.")
+        return email
+
+    def clean_password(self):
+        password = self.cleaned_data["password"]
+        if not self.user.check_password(password):
+            raise forms.ValidationError("That password is incorrect.")
+        return password
+
+
+class PasswordResetRequestForm(forms.Form):
+    identifier = forms.CharField(
+        label="Your username or email address",
+        max_length=254,
+        widget=forms.TextInput(
+            attrs={"autocomplete": "username", "autocapitalize": "none", "spellcheck": "false"}
+        ),
+    )
+
+    def matching_user(self):
+        """The active account this identifies that has a verified email, or None. Callers
+        must not reveal which (no account enumeration)."""
+        ident = self.cleaned_data["identifier"].strip().lower()
+        field = "email" if "@" in ident else "username"
+        return (
+            User.objects.filter(**{field: ident}, is_active=True, email__isnull=False)
+            .first()
+        )
+
+
+class ResetPasswordForm(SetPasswordForm):
+    """Django's set-password form (validators, typed twice) with the show/hide toggle and the
+    password rules shown up front, as at signup."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("new_password1", "new_password2"):
+            self.fields[name].widget.attrs.update({"autocomplete": "new-password", "data-reveal": ""})
+            self.fields[name].help_text = ""
+
+    @property
+    def password_rules(self):
+        return password_validators_help_texts()

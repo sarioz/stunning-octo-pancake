@@ -12,6 +12,31 @@
 <div class="card">
   <div class="row spread">
     <div>
+      <b>Email</b>
+      {% if user.email %}
+        <p style="margin:2px 0 0;">{{ user.email }}</p>
+        <p class="muted small" style="margin:2px 0 0;">Confirmed. Used only to reset your password; never shown to others.</p>
+      {% else %}
+        <p class="muted small" style="margin:2px 0 0;">Add an email so you can reset your password if you forget it. Never shown to others.</p>
+      {% endif %}
+      {% if user.pending_email %}
+        <p class="small" style="margin:6px 0 0;">Waiting for confirmation: <b>{{ user.pending_email }}</b>. Check that inbox for the link.</p>
+      {% endif %}
+    </div>
+    <div class="row" style="gap:6px;">
+      {% if user.pending_email %}
+        <form method="post" action="{% url 'resend_verification' %}">{% csrf_token %}
+          <button class="btn sm ghost" type="submit">Resend link</button>
+        </form>
+      {% endif %}
+      <a class="btn sm" href="{% url 'add_email' %}">{% if user.email or user.pending_email %}Change{% else %}Add email{% endif %}</a>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row spread">
+    <div>
       <b>Password</b>
       <p class="muted small" style="margin:2px 0 0;">Change your password. Other devices are signed out.</p>
     </div>

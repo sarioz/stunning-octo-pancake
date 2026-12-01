@@ -28,7 +28,15 @@ class UserAdmin(admin.ModelAdmin):
     # Suspend/reactivate own is_active + deactivated_at as a pair (keeping the invariant
     # deactivated_at IS NOT NULL ⟺ is_active=False). Editing either raw column by hand
     # would break that pairing, so they're read-only on the change form — use the actions.
-    readonly_fields = ("is_active", "deactivated_at")
+    # The email flow owns the pending address and the send timestamps (design/email.md); an
+    # admin may still set or fix `email` itself (saved lowercased, counts as verified).
+    readonly_fields = (
+        "is_active",
+        "deactivated_at",
+        "pending_email",
+        "pending_email_sent_at",
+        "password_reset_sent_at",
+    )
 
     @admin.action(description="Suspend user (withdraw their asks + retract bids, kick sessions)")
     def suspend_users(self, request, queryset):

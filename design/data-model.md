@@ -70,10 +70,12 @@ CREATE TABLE users (
                      CHECK (username ~ '^[a-z0-9]+$'),   -- lowercase letters + digits only (length bounded by USERNAME_MIN/MAX_LENGTH)
   email              citext      UNIQUE,             -- OPTIONAL: not collected at signup; added later (flow deferred).
                                                      -- UNIQUE among non-null values; NULL = no email on file
-                                                     -- DECIDED, not built: unique among VERIFIED addresses only;
-                                                     -- an unconfirmed address is "pending" and blocks no one
-                                                     -- (see Decisions: "One verified email per account")
+                                                     -- holds only the VERIFIED address, so UNIQUE = one verified
+                                                     -- email per account (see Decisions; design/email.md)
   email_verified_at  timestamptz,                   -- null until verified
+  pending_email      citext,                        -- awaiting confirmation; NOT unique (blocks no one)
+  pending_email_sent_at   timestamptz,              -- last verification send (resend cooldown)
+  password_reset_sent_at  timestamptz,              -- last reset send (reset cooldown)
   password_hash      text        NOT NULL,          -- argon2id / bcrypt
 
   -- (No LinkedIn URL: dropped 2026-09-30 — unverifiable, so it lent impersonators borrowed
@@ -460,8 +462,8 @@ Resolved during design:
 - **Expiry behavior** → auto-withdraw `open` solids past `expires_at` (`withdrawn_reason = 'expired'`); `in_progress` solids are exempt. Expired solids stay in the owner's history and leave only the public feed. *[applied]*
 - **Expiry UX (extend before, withdraw after)** → an owner can **extend** an `open` ask (resets `expires_at` to `now() + const_solid_default_expiry()`, keeping the same solid + its bids) only while within `const_solid_extend_window()` of expiry — the same window that surfaces an "expiring soon" nudge, so the control stays off uncluttered cards until it's actionable. Once lapsed (past `expires_at`, whether or not the sweep has run yet), extend is no longer offered; the owner can withdraw it and post a new ask. The lapsed-but-unswept limbo is presented as already-expired so behavior never flips on invisible sweep timing. A clone-the-ask "repost" action was considered and removed as clumsy. *[applied]*
 - **Session lifetime** → sliding idle expiry (14d "remember me" / 12h otherwise) + hard 90-day absolute cap; hourly-throttled renewal; ID rotation + revoke-other-sessions on password change; step-up re-auth on sensitive actions. Durations centralized as `const_*` SQL constants (see Policy constants). *[applied]*
-- **One verified email per account** (decided 2026-11-20, not built yet; lands with email
-  verification + password reset) → a **verified** address belongs to at most one account, so
+- **One verified email per account** (decided 2026-11-20; built with email verification +
+  password reset, see `email.md`) → a **verified** address belongs to at most one account, so
   "reset the password for this email" always means one account. An address typed but not yet
   confirmed is **pending** and doesn't count toward uniqueness, so nobody can squat someone
   else's address; confirming it makes it yours and drops any other account's pending claim.

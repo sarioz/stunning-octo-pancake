@@ -57,6 +57,10 @@ services:
         value: "1"
       - key: DJANGO_BEHIND_TLS_PROXY
         value: "1"
+      - key: SITE_ORIGIN
+        value: https://wesolid.co  # links in emails are built from this, never the Host header
+      - key: POSTMARK_SERVER_TOKEN
+        sync: false             # Postmark server API token; only the web service sends mail
       - key: CF_ACCESS_TEAM_DOMAIN
         sync: false             # your Zero Trust team name, e.g. "wesolid"
       - key: CF_ACCESS_AUD
