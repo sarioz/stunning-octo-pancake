@@ -19,6 +19,10 @@ Before the first `up`, edit `.env` and set three things:
 - **A geocoder** — `web` refuses to boot without one (see the Geocoding note below): either set a
   real `LOCATIONIQ_API_KEY`, or set `GEOCODER_ALLOW_STUB=1` to run on the recorded stub.
 
+Leave `POSTMARK_SERVER_TOKEN` empty locally: emails (address confirmation, password reset) are then
+printed to the `web` log instead of sent. Keep `SITE_ORIGIN=http://localhost:8001` so the links in
+them point at this stack.
+
 The app comes up at **http://localhost:8001** (port kept clear of the dev server's 8000). If you
 hit `permission denied ... docker.sock`, prefix the `docker` commands with `sudo` or add yourself
 to the `docker` group.
@@ -49,6 +53,9 @@ Then sign in at `http://localhost:8001/admin/`.
   geocoding), post a solid, open the feed, then from a second account place a bid; as the asker,
   choose it. Watch the **🔔 notifications** badge update, open the Messages thread, and try the
   moderation tools at `/admin/`.
+- Email flows: on **Account & security**, add an email (your password is asked for), then copy the
+  confirmation link from `docker compose logs web` and open it. Sign out, use **Forgot your
+  password or username?** on the sign-in page, and follow the reset link from the log the same way.
 - Watch the scheduler fire the periodic jobs: `docker compose logs -f scheduler`
   (supercronic runs `expire_solids` every 15 min, `sweep_sessions` hourly).
 
@@ -80,7 +87,7 @@ only while the tunnel runs (a restart gives a new one). It also tells Django it'
 and sends Secure cookies. `.env` must allow the host: `.trycloudflare.com` in
 `DJANGO_ALLOWED_HOSTS` and `https://*.trycloudflare.com` in `DJANGO_CSRF_TRUSTED_ORIGINS`.
 Anyone with the URL can reach the app, including `/admin/`, so use a strong superuser password.
-Quick Tunnels are meant for testing; move to a named tunnel once there's a real domain.
+Quick Tunnels are meant for quick demos; the real deployment is on Render (see Production below).
 
 ### Tear down
 
@@ -109,10 +116,15 @@ docker compose down -v             # also wipe the database volume for a clean s
 Production runs on Render, gated by Cloudflare Access at `https://wesolid.co`. The whole setup is
 declared in `render.yaml`; see `design/deployment.md` for the step-by-step procedure.
 
+Email goes out through Postmark (`POSTMARK_SERVER_TOKEN`, set by hand on `solid-web`), and mail to
+`hello@wesolid.co` is forwarded by Cloudflare Email Routing. The DNS records and checks are in
+`design/deployment.md` → Email; the feature itself is described in `design/email.md`.
+
 ## Out of scope (this cut)
 
-nginx/TLS termination (assume a proxy in front for real prod), CI image publishing, and a
-dev-mode compose override — local development uses the `server/` venv + `runserver` directly.
+nginx/TLS termination in the Compose stack (in production, Cloudflare and Render terminate TLS),
+CI image publishing, and a dev-mode compose override — local development uses the `server/` venv +
+`runserver` directly.
 
 ## Local development (without Docker)
 
