@@ -153,6 +153,8 @@ SITE_ORIGIN = os.environ.get("SITE_ORIGIN", "http://localhost:8000").rstrip("/")
 # How long a password-reset link stays valid (seconds; Django's setting).
 PASSWORD_RESET_TIMEOUT = 60 * 60
 LOGOUT_REDIRECT_URL = "landing"
+# A readable page instead of Django's bare 403 when a form's CSRF token is stale or missing.
+CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 
 # Geocoding (see core/geocoding.py). With a key, the LocationIQ provider is used;
 # without one, a stub of recorded responses backs keyless dev + the test suite.

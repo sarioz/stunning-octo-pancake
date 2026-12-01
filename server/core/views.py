@@ -20,6 +20,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from django.core.cache import cache
@@ -191,6 +193,34 @@ class LoginView(BaseLoginView):
         session[IP_KEY] = _client_ip(self.request)
         session[UA_KEY] = (self.request.META.get("HTTP_USER_AGENT") or "")[:500]
         return response
+
+
+@csrf_exempt
+@require_POST
+def log_out(request):
+    """Log out without a CSRF check, so a page left open from before the last sign-in (whose
+    token is stale, since login rotates it) can still log out. Nothing to protect: the session
+    cookie is SameSite=Lax, so a cross-site POST arrives without it and logs no one out, and
+    the worst case would only be ending a session. Django's LogoutView can't be exempted (its
+    dispatch re-applies csrf_protect)."""
+    logout(request)
+    return redirect(settings.LOGOUT_REDIRECT_URL)
+
+
+def csrf_failure(request, reason=""):
+    """CSRF_FAILURE_VIEW: a plain explanation in place of Django's bare 403. The usual cause is
+    a form on a page loaded before the latest sign-in. Django logs `reason` already. The link
+    back is the Referer only when it points at this site."""
+    referer = request.META.get("HTTP_REFERER", "")
+    back_url = (
+        referer
+        if referer
+        and url_has_allowed_host_and_scheme(
+            referer, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+        )
+        else reverse("feed" if request.user.is_authenticated else "landing")
+    )
+    return render(request, "csrf_failure.html", {"back_url": back_url}, status=403)
 
 
 def _feed_include_remote(request):

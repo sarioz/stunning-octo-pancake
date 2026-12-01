@@ -10,7 +10,7 @@ State transitions use **action sub-resources** (`POST /solids/{id}/resolve`) rat
 
 - **Base:** `/api/v1`. JSON in/out (`Content-Type: application/json`).
 - **Auth:** cookie session — an opaque `sid` cookie (`HttpOnly; Secure; SameSite=Lax`) backed by the `sessions` table (see the auth design in the data model). No token in the body or URL.
-- **CSRF:** every **mutating** request (`POST`/`PATCH`/`DELETE`) must carry a CSRF token header (`X-CSRF-Token`); safe reads (`GET`) are exempt.
+- **CSRF:** every **mutating** request (`POST`/`PATCH`/`DELETE`) must carry a CSRF token header (`X-CSRF-Token`); safe reads (`GET`) are exempt. **Exception (as built):** logout skips the check, so a page left open from before the latest sign-in (login rotates the token) can still log out; the `SameSite=Lax` session cookie means a cross-site POST logs no one out. Any other stale-token POST gets a readable "page out of date" page (`CSRF_FAILURE_VIEW`) instead of Django's bare 403.
 - **IDs** are uuids; **timestamps** are ISO-8601 UTC strings.
 - **Pagination:** list endpoints are keyset — `?cursor=<opaque>&limit=<n>` (default 20, max 100) — returning `{ items, next_cursor }`. No `OFFSET` (matches the data-model search strategy).
 - **Idempotency:** transition actions are safe to retry — re-issuing a transition already applied returns `409` (see below), never double-applies.

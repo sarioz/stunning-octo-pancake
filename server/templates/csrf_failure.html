@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Page out of date · Solid{% endblock %}
+{% block content %}
+<h1>This page was out of date</h1>
+<p class="sub">So we didn't go ahead. This usually happens when a page was open from before you
+last signed in or out.</p>
+
+<div class="card" style="max-width:520px;">
+  <p>Go back, reload the page, and try again. If you had typed something, it wasn't saved, so
+  you may need to enter it again.</p>
+  <p class="muted small">If this keeps happening, check that your browser allows cookies for
+  this site.</p>
+  <a class="btn sm" href="{{ back_url }}">Go back</a>
+</div>
+{% endblock %}
