@@ -9,6 +9,7 @@ The mockups show *what the screens are*; this folder describes *what stands behi
 - **`data-model.md`** — PostgreSQL schema: tables, relationships, enums, indexing, and the search/history query strategy. Written as annotated DDL sketches, not migration-ready SQL.
 - **`api-routes.md`** — RESTful API surface mapped onto the data model and the solid state machine, using action sub-resources for state transitions. Includes a privacy/field-visibility table and a transition→endpoint matrix.
 - **`deployment.md`** — production on Render behind Cloudflare Access at `wesolid.co`: the shape of the deployment and the step-by-step setup (Access, Blueprint, domain, monitoring), plus the email DNS steps that come next.
+- **`email.md`** — *(draft)* add-and-verify an email, password reset by email, change-of-address notices: rules, stateless tokens, sending via Postmark, failure handling.
 - **`platonic-solids.md`** — the "collect the five" motif: a playful, non-competitive collectible that maps the five Platonic solids to five firsts in the give/receive loop. Locked mapping + how it's derived.
 
 ## Settled decisions (see the docs for rationale)
