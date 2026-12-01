@@ -111,6 +111,7 @@ a.card:hover { border-color: var(--accent); }
 .spread { justify-content: space-between; }
 .muted { color: var(--muted); font-size: 14px; }
 .small { font-size: 13px; }
+.form-aside { margin: 16px 0 0; font-size: 15px; font-weight: 600; }  /* a secondary link inside a form card, e.g. "Forgot your password?" */
 ul.rules { margin: -6px 0 12px; padding-left: 20px; }
 .warn { color: var(--amber); font-weight: 600; }
 
